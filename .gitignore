@@ -1,4 +1,16 @@
+# Compiled Java bytecode & build outputs
 out/
-*.class
 src/main/webapp/WEB-INF/classes/
-*.war
+*.class
+
+# Local secrets & runtime offline user store (keep db.properties.example tracked)
+db.properties
+data/
+
+# IDE, OS & log files
+.vscode/
+.idea/
+*.iml
+*.log
+.DS_Store
+Thumbs.db
