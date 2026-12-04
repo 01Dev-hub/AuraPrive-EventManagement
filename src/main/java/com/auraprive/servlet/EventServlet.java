@@ -2,206 +2,196 @@ package com.auraprive.servlet;
 
 import com.auraprive.dao.EventDAO;
 import com.auraprive.exception.ExclusiveAccessException;
-import com.auraprive.model.Event;
-import com.auraprive.model.GalaEvent;
-import com.auraprive.model.SummitEvent;
-import com.auraprive.model.VIPRegistry;
+import com.auraprive.model.*;
 import com.auraprive.service.DiscreetNotificationService;
-import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
+
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
+/**
+ * Role-isolated HTTP Controller handling CRUD, Vendor Fulfillment,
+ * Escrow Payment Settlement, Royal Vouchers, and Concierge Notes.
+ */
 @WebServlet("/events")
 public class EventServlet extends HttpServlet {
-    private EventDAO eventDAO;
 
-    @Override
-    public void init() {
-        eventDAO = new EventDAO();
-    }
+    private final EventDAO eventDAO = new EventDAO();
+    private final DiscreetNotificationService notificationService = new DiscreetNotificationService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         HttpSession session = request.getSession(false);
-        if (session == null || session.getAttribute("loggedInRole") == null) {
-            response.sendRedirect(request.getContextPath() + "/login.jsp?err=Please+sign+in+to+access+the+portal.");
+        if (session == null || session.getAttribute("userRole") == null) {
+            response.sendRedirect(request.getContextPath() + "/login.jsp");
             return;
         }
 
-        String role = String.valueOf(session.getAttribute("loggedInRole"));
-        Integer entityIdObj = (Integer) session.getAttribute("loggedInEntityId");
-        int entityId = (entityIdObj != null) ? entityIdObj : 1;
+        String role = String.valueOf(session.getAttribute("userRole"));
+        int clientId = session.getAttribute("clientId") != null
+                ? Integer.parseInt(String.valueOf(session.getAttribute("clientId"))) : 3;
 
-        List<Event> rawEvents = eventDAO.getAllEvents();
+        List<Event> rawEvents = "CLIENT".equalsIgnoreCase(role)
+                ? eventDAO.getEventsByClientId(clientId)
+                : eventDAO.getAllEvents();
+
         VIPRegistry<Event> registry = new VIPRegistry<>();
-
+        List<Event> verifiedEvents = new ArrayList<>();
         for (Event ev : rawEvents) {
-            if ("CLIENT".equalsIgnoreCase(role) && ev.getClientId() != entityId) {
-                continue;
-            }
             try {
                 registry.register(ev);
-            } catch (ExclusiveAccessException e) {
-                System.err.println("[EventServlet Filter] " + e.getMessage());
+                verifiedEvents.add(ev);
+            } catch (ExclusiveAccessException ignored) {
+                // Skip invalid clearance entries
             }
         }
 
-        if (request.getParameter("err") != null) {
-            request.setAttribute("errorMessage", request.getParameter("err"));
-        }
-        if (request.getParameter("msg") != null) {
-            request.setAttribute("successMessage", request.getParameter("msg"));
+        request.setAttribute("events", verifiedEvents);
+        if ("ADMIN".equalsIgnoreCase(role)) {
+            request.setAttribute("clients", eventDAO.getAllClients());
+            request.setAttribute("vendors", eventDAO.getAllVendors());
+            request.setAttribute("payments", eventDAO.getAllPayments());
         }
 
-        request.setAttribute("events", registry.getAll());
-        request.setAttribute("clients", eventDAO.getAllClients());
-        request.setAttribute("vendors", eventDAO.getAllVendors());
-        request.getRequestDispatcher("dashboard.jsp").forward(request, response);
+        request.getRequestDispatcher("/dashboard.jsp").forward(request, response);
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        request.setCharacterEncoding("UTF-8");
         HttpSession session = request.getSession(false);
-        if (session == null || session.getAttribute("loggedInRole") == null) {
-            response.sendRedirect(request.getContextPath() + "/login.jsp?err=Session+expired.+Please+sign+in.");
+        if (session == null || session.getAttribute("userRole") == null) {
+            response.sendRedirect(request.getContextPath() + "/login.jsp");
             return;
         }
 
-        String role = String.valueOf(session.getAttribute("loggedInRole"));
-        Integer entityIdObj = (Integer) session.getAttribute("loggedInEntityId");
-        int sessionClientId = (entityIdObj != null) ? entityIdObj : 1;
+        String role = String.valueOf(session.getAttribute("userRole"));
+        String userEmail = String.valueOf(session.getAttribute("userEmail"));
+        int sessionClientId = session.getAttribute("clientId") != null
+                ? Integer.parseInt(String.valueOf(session.getAttribute("clientId"))) : 3;
+
         String action = request.getParameter("action");
-
-       if ("VENDOR".equalsIgnoreCase(role)) {
-            if ("updateVendorStatus".equalsIgnoreCase(action)) {
-                try {
-                    int eventId = Integer.parseInt(request.getParameter("eventId"));
-                    String vendorStatus = request.getParameter("vendorStatus");
-                    String vendorEmail = String.valueOf(session.getAttribute("conciergeUser"));
-                    if (!eventDAO.updateVendorStatus(eventId, vendorStatus, vendorEmail)) {
-                        throw new ExclusiveAccessException("This engagement is already accepted and locked by another vendor.");
-                    }
-                    DiscreetNotificationService.sendEncryptedDispatch("Vendor Status -> " + vendorStatus, vendorEmail);
-                    response.sendRedirect(request.getContextPath() + "/events");
-                } catch (Exception e) {
-                    response.sendRedirect(request.getContextPath() + "/events?err=" + URLEncoder.encode(e.getMessage(), StandardCharsets.UTF_8));
-                }
-                return;
-            }
-            response.sendRedirect(request.getContextPath() + "/events?err=Vendors+may+only+update+logistics+fulfillment+status.");
-            return;
+        if (action == null || action.trim().isEmpty()) {
+            action = "create";
         }
+
         try {
-            if ("delete".equalsIgnoreCase(action)) {
-                int eventId = Integer.parseInt(request.getParameter("eventId"));
-               requireOwnership(role, sessionClientId, eventId);
-if (!eventDAO.deleteEvent(eventId)) {
-                    throw new ExclusiveAccessException("Unable to delete engagement #" + eventId + " (record not found).");
+            if ("create".equalsIgnoreCase(action)) {
+                if ("VENDOR".equalsIgnoreCase(role)) {
+                    throw new ExclusiveAccessException("Vendors cannot commission client engagements.");
                 }
-                response.sendRedirect(request.getContextPath() + "/events");
-                return;
-            }
+                String title = request.getParameter("title");
+                String eventType = request.getParameter("eventType");
+                String venue = request.getParameter("venue");
+                String date = request.getParameter("date");
+                String securityLevel = request.getParameter("securityLevel");
+                int guests = parsePositiveInt(request.getParameter("vipGuests"), 50);
 
-            if ("update".equalsIgnoreCase(action)) {
-                int eventId = Integer.parseInt(request.getParameter("eventId"));
-                String security = request.getParameter("security");
-                int guests = Integer.parseInt(request.getParameter("vipGuests"));
-
-requireOwnership(role, sessionClientId, eventId);
-if (!Event.isValidClearance(security)) { 
-                    throw new ExclusiveAccessException("Invalid security clearance level specified.");
+                int targetClientId = sessionClientId;
+                if ("ADMIN".equalsIgnoreCase(role) && request.getParameter("clientId") != null) {
+                    targetClientId = parsePositiveInt(request.getParameter("clientId"), 1);
                 }
-                if (guests < 1 || guests > 500) {
-                    throw new ExclusiveAccessException("Updated VIP guest count must be between 1 and 500.");
+
+                Event event = EventType.fromString(eventType) == EventType.SUMMIT
+                        ? new SummitEvent(title, venue, date, securityLevel, guests)
+                        : new GalaEvent(title, venue, date, securityLevel, guests);
+                event.setClientId(targetClientId);
+
+                eventDAO.registerEvent(event);
+                notificationService.dispatchEncryptedNotification(title, "syndicate@auraprive.in");
+                redirectMsg(request, response, "success", "Engagement registered & locked on sanctuary calendar.");
+
+            } else if ("update".equalsIgnoreCase(action)) {
+                int eventId = parsePositiveInt(request.getParameter("eventId"), -1);
+                Event existing = eventDAO.getEventById(eventId);
+                if (existing == null) {
+                    throw new ExclusiveAccessException("Engagement not found.");
                 }
-                if (!eventDAO.updateEvent(eventId, security, guests)) {
-                    throw new ExclusiveAccessException("Database failed to update engagement #" + eventId + ".");
+                if ("CLIENT".equalsIgnoreCase(role) && existing.getClientId() != sessionClientId) {
+                    throw new ExclusiveAccessException("Access denied: You can only modify your own engagements.");
                 }
-                response.sendRedirect(request.getContextPath() + "/events");
-                return;
-            }
+                String securityLevel = request.getParameter("securityLevel");
+                int guests = parsePositiveInt(request.getParameter("vipGuests"), existing.getVipGuests());
+                eventDAO.updateEventProtocolAndGuests(eventId, securityLevel, guests);
+                redirectMsg(request, response, "success", "Security protocol and VIP allocation updated.");
 
-            if ("registerClient".equalsIgnoreCase(action) && "ADMIN".equalsIgnoreCase(role)) {
-                String fullName = request.getParameter("fullName");
-                String tier = request.getParameter("membershipTier");
-                String contact = request.getParameter("encryptedContact");
-                int newId = eventDAO.insertClient(fullName, tier, contact);
-                if (newId < 1) {
-                    throw new ExclusiveAccessException("Failed to onboard client. Check all required fields.");
+            } else if ("delete".equalsIgnoreCase(action)) {
+                int eventId = parsePositiveInt(request.getParameter("eventId"), -1);
+                Event existing = eventDAO.getEventById(eventId);
+                if (existing == null) {
+                    throw new ExclusiveAccessException("Engagement not found.");
                 }
-                EventDAO.registerAccountCredentials(contact, "123456", "CLIENT", newId);
-                response.sendRedirect(request.getContextPath() + "/events");
-                return;
-            }
-
-            if ("registerVendor".equalsIgnoreCase(action) && "ADMIN".equalsIgnoreCase(role)) {
-                String vendorName = request.getParameter("vendorName");
-                String specialty = request.getParameter("specialty");
-                String clearance = request.getParameter("securityClearance");
-                if (eventDAO.insertVendor(vendorName, specialty, clearance) < 1) {
-                    throw new ExclusiveAccessException("Failed to accredit vendor. Verify clearance protocol.");
+                if ("CLIENT".equalsIgnoreCase(role) && existing.getClientId() != sessionClientId) {
+                    throw new ExclusiveAccessException("Access denied: You can only cancel your own engagements.");
                 }
-                response.sendRedirect(request.getContextPath() + "/events");
-                return;
+                eventDAO.cancelEvent(eventId);
+                redirectMsg(request, response, "success", "Engagement cancelled and sanctuary slot released.");
+
+            } else if ("vendor_status".equalsIgnoreCase(action)) {
+                if (!"VENDOR".equalsIgnoreCase(role) && !"ADMIN".equalsIgnoreCase(role)) {
+                    throw new ExclusiveAccessException("Only verified syndicate vendors can update fulfillment status.");
+                }
+                int eventId = parsePositiveInt(request.getParameter("eventId"), -1);
+                String vendorStatus = request.getParameter("vendorStatus");
+                eventDAO.updateVendorFulfillment(eventId, vendorStatus, userEmail);
+                redirectMsg(request, response, "success", "Fulfillment status locked: " + vendorStatus);
+
+            } else if ("pay".equalsIgnoreCase(action)) {
+                int eventId = parsePositiveInt(request.getParameter("eventId"), -1);
+                Event existing = eventDAO.getEventById(eventId);
+                if (existing == null) {
+                    throw new ExclusiveAccessException("Engagement not found.");
+                }
+                if ("CLIENT".equalsIgnoreCase(role) && existing.getClientId() != sessionClientId) {
+                    throw new ExclusiveAccessException("Access denied: You can only settle escrow for your own bookings.");
+                }
+                String txRef = request.getParameter("transactionRef");
+                String method = request.getParameter("paymentMethod");
+                double amount = existing.calculateBaseLogisticsFee();
+                String voucher = eventDAO.settleEventPayment(eventId, existing.getClientId(), amount, method, txRef);
+                notificationService.dispatchEncryptedNotification(existing.getTitle() + " [ESCROW SETTLED]", userEmail);
+                redirectMsg(request, response, "success", "Escrow settled! Royal Access Pass issued: " + voucher);
+
+            } else if ("note".equalsIgnoreCase(action)) {
+                int eventId = parsePositiveInt(request.getParameter("eventId"), -1);
+                Event existing = eventDAO.getEventById(eventId);
+                if (existing == null) {
+                    throw new ExclusiveAccessException("Engagement not found.");
+                }
+                if ("CLIENT".equalsIgnoreCase(role) && existing.getClientId() != sessionClientId) {
+                    throw new ExclusiveAccessException("Access denied to this engagement's encrypted channel.");
+                }
+                String noteText = request.getParameter("noteText");
+                eventDAO.addConciergeNote(eventId, role, noteText);
+                redirectMsg(request, response, "success", "Encrypted concierge note dispatched.");
             }
-
-            // Default: CREATE new engagement
-            int clientId = "CLIENT".equalsIgnoreCase(role)
-                    ? sessionClientId
-                    : Integer.parseInt(request.getParameter("clientId"));
-
-            if (!eventDAO.clientExists(clientId)) {
-                throw new ExclusiveAccessException("Sponsoring Client ID #" + clientId + " does not exist in the clients table.");
-            }
-
-            String clientName = eventDAO.resolveClientName(clientId);
-            String title = request.getParameter("title");
-            String eventType = request.getParameter("eventType");
-            String venue = request.getParameter("venue");
-            String date = request.getParameter("date");
-            String security = request.getParameter("security");
-            int vipGuests = Integer.parseInt(request.getParameter("vipGuests"));
-
-            Event newEvent = "SUMMIT".equalsIgnoreCase(eventType)
-                    ? new SummitEvent(0, clientId, clientName, title, venue, date, security, vipGuests)
-                    : new GalaEvent(0, clientId, clientName, title, venue, date, security, vipGuests);
-
-            VIPRegistry<Event> validationRegistry = new VIPRegistry<>();
-           validationRegistry.register(newEvent);
-newEvent.validateNewBooking();
-
-            if (!eventDAO.isVenueAvailable(venue, date)) {
-                throw new ExclusiveAccessException("Sanctuary Buyout Conflict: '" + venue + "' is already reserved for an exclusive buyout on " + date + ".");
-            }
-            if (!eventDAO.insertEventIfVenueFree(newEvent)) {
-              throw new ExclusiveAccessException("Engagement could not be saved: the sanctuary was just reserved by someone else, or the database rejected it.");
-            }
-
-            DiscreetNotificationService.sendEncryptedDispatch(title, String.valueOf(session.getAttribute("conciergeUser")));
-            response.sendRedirect(request.getContextPath() + "/events");
-
-        } catch (ExclusiveAccessException | NumberFormatException e) {
-            String encodedErr = URLEncoder.encode(e.getMessage(), StandardCharsets.UTF_8);
-            response.sendRedirect(request.getContextPath() + "/events?err=" + encodedErr);
+        } catch (ExclusiveAccessException e) {
+            redirectMsg(request, response, "error", e.getMessage());
         }
     }
-        /** CLIENT accounts may only change or cancel their own engagements (ADMIN may touch any). */
-    private void requireOwnership(String role, int sessionClientId, int eventId) throws ExclusiveAccessException {
-        Event existing = eventDAO.getEventById(eventId);
-        if (existing == null) {
-            throw new ExclusiveAccessException("Engagement #" + eventId + " not found.");
+
+    private int parsePositiveInt(String val, int fallback) {
+        try {
+            int parsed = Integer.parseInt(val.trim());
+            return parsed > 0 ? parsed : fallback;
+        } catch (Exception e) {
+            return fallback;
         }
-        if ("CLIENT".equalsIgnoreCase(role) && existing.getClientId() != sessionClientId) {
-            throw new ExclusiveAccessException("Access denied: You can only modify your own engagements.");
-        }
+    }
+
+    private void redirectMsg(HttpServletRequest req, HttpServletResponse resp, String key, String msg)
+            throws IOException {
+        String encoded = URLEncoder.encode(msg, StandardCharsets.UTF_8.name());
+        resp.sendRedirect(req.getContextPath() + "/events?" + key + "=" + encoded);
     }
 }

@@ -467,3 +467,98 @@ footer {
   background: oklch(15% 0.03 72 / 0.65);
   backdrop-filter: blur(12px);
 }
+/* ============================================================
+   RESPONSIVE VIEWPORT RULES (@media) — TABLET & MOBILE
+   ============================================================ */
+
+@media (max-width: 992px) {
+  .top-nav {
+    padding: 16px 24px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .nav-links,
+  .nav-right {
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .hero-wrap {
+    margin: 48px auto 64px;
+  }
+
+  .hero-card {
+    padding: 38px 26px;
+  }
+
+  .hero-title {
+    font-size: 36px;
+  }
+
+  .container,
+  .wrap,
+  .pillars-sec {
+    padding: 0 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .top-nav {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 14px 16px;
+  }
+
+  .brand {
+    font-size: 16px;
+    letter-spacing: 3px;
+  }
+
+  .nav-links,
+  .nav-right {
+    width: 100%;
+    justify-content: space-between;
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+
+  .hero-card {
+    padding: 28px 18px;
+  }
+
+  .hero-title {
+    font-size: 28px;
+  }
+
+  .hero-sub {
+    font-size: 13.5px;
+  }
+
+  .grid-3,
+  .card-grid,
+  .stats {
+    grid-template-columns: 1fr;
+  }
+
+  .panel,
+  .card,
+  .pillar-card {
+    padding: 18px 14px;
+  }
+
+  .modal-box {
+    width: 95%;
+    padding: 20px 16px;
+  }
+
+  .tab-bar {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .tab-btn {
+    width: 100%;
+    text-align: center;
+  }
+}
