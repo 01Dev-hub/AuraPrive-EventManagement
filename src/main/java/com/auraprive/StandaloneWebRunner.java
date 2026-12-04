@@ -21,21 +21,13 @@ import java.util.concurrent.Executors;
 /**
  * Embedded HTTP Web Server enabling zero-dependency execution for local evaluation,
  * one-click batch scripts, and Docker/cloud container deployments.
- * <p>
- * Mirrors the Apache Tomcat 9 Servlet/JSP routes ({@code /}, {@code /auth}, {@code /events},
- * {@code /sanctuaries.jsp}, {@code /logistics.jsp}, {@code /telemetry.jsp}) with
- * 30-minute {@code HttpOnly} cookie sessions and role-isolated UI rendering.
- * </p>
  */
 public class StandaloneWebRunner {
 
     private static final EventDAO DAO = new EventDAO();
     private static final DiscreetNotificationService NOTIFIER = new DiscreetNotificationService();
-    private static final long SESSION_TTL_MS = 30L * 60L * 1000L; // 30-minute sliding session timeout
+    private static final long SESSION_TTL_MS = 30L * 60L * 1000L;
 
-    /**
-     * Tracks an authenticated session and its most recent activity timestamp.
-     */
     private static class SessionRecord {
         final EventDAO.UserAccount user;
         volatile long lastAccess;
@@ -48,13 +40,6 @@ public class StandaloneWebRunner {
 
     private static final Map<String, SessionRecord> SESSIONS = new ConcurrentHashMap<>();
 
-    /**
-     * Direct container/CLI entrypoint used by Docker {@code CMD} and cloud runtimes.
-     * Reads {@code PORT} from the environment (defaulting to {@code 8080}) without opening a desktop browser.
-     *
-     * @param args optional command-line arguments
-     * @throws IOException if the HTTP server socket cannot bind
-     */
     public static void main(String[] args) throws IOException {
         int port = 8080;
         String envPort = System.getenv("PORT");
@@ -64,29 +49,20 @@ public class StandaloneWebRunner {
         startServer(port, false);
     }
 
-    /**
-     * Initializes routes on an 8-thread {@link HttpServer} pool and starts listening on {@code port}.
-     *
-     * @param port        TCP port to bind (e.g., {@code 8080})
-     * @param openBrowser {@code true} to launch the system default browser on local Windows runs
-     * @throws IOException if socket binding fails
-     */
     public static void startServer(int port, boolean openBrowser) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
         server.setExecutor(Executors.newFixedThreadPool(8));
 
-        // Static CSS and JS assets
         server.createContext("/css/", ex -> serveStatic(ex, "src/main/webapp" + ex.getRequestURI().getPath(), "text/css"));
         server.createContext("/js/", ex -> serveStatic(ex, "src/main/webapp" + ex.getRequestURI().getPath(), "application/javascript"));
 
-        // Landing and Pillar views
         server.createContext("/", ex -> {
             String path = ex.getRequestURI().getPath();
             EventDAO.UserAccount user = getActiveUser(ex);
             if ("/".equals(path) || "/index.jsp".equals(path)) {
                 sendHtml(ex, 200, renderHomeHtml(user));
             } else if ("/login.jsp".equals(path)) {
-                serveStatic(ex, "src/main/webapp/login.jsp", "text/html; charset=UTF-8");
+                serveJspClean(ex, "src/main/webapp/login.jsp");
             } else if ("/sanctuaries.jsp".equals(path) || "/sanctuaries".equals(path)) {
                 Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
                 sendHtml(ex, 200, renderSanctuariesHtml(user, q.get("checkVenue"), q.get("checkDate")));
@@ -99,7 +75,6 @@ public class StandaloneWebRunner {
             }
         });
 
-        // Authentication and Role-Isolated Portal controllers
         server.createContext("/auth", StandaloneWebRunner::handleAuth);
         server.createContext("/events", StandaloneWebRunner::handleEvents);
         server.createContext("/dashboard.jsp", StandaloneWebRunner::handleEvents);
@@ -118,9 +93,25 @@ public class StandaloneWebRunner {
     }
 
     /**
-     * Resolves the authenticated {@link EventDAO.UserAccount} from the {@code AURASID} cookie,
-     * refreshing its sliding 30-minute expiration timestamp on each request.
+     * Strips raw JSP directives/scriptlets when serving .jsp templates in standalone mode
+     * and ensures /js/app.js is loaded before </body>.
      */
+    private static void serveJspClean(HttpExchange ex, String filePath) throws IOException {
+        Path p = Paths.get(filePath);
+        if (!Files.exists(p)) {
+            sendHtml(ex, 404, "File not found: " + filePath);
+            return;
+        }
+        String content = Files.readString(p, StandardCharsets.UTF_8);
+        content = content.replace("<%= request.getContextPath() %>", "");
+        content = content.replaceAll("(?s)<%@.*?%>", "");
+        content = content.replaceAll("(?s)<%.*?%>", "");
+        if (!content.contains("/js/app.js") && content.contains("</body>")) {
+            content = content.replace("</body>", "<script src='/js/app.js'></script></body>");
+        }
+        sendHtml(ex, 200, content.trim());
+    }
+
     private static EventDAO.UserAccount getActiveUser(HttpExchange ex) {
         String sid = getSessionCookie(ex);
         if (sid == null) {
@@ -138,9 +129,6 @@ public class StandaloneWebRunner {
         return rec.user;
     }
 
-    /**
-     * Handles login, persistent self sign-up, passcode updates, and cookie logout on {@code /auth}.
-     */
     private static void handleAuth(HttpExchange ex) throws IOException {
         Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
         Map<String, String> form = "POST".equalsIgnoreCase(ex.getRequestMethod()) ? parseForm(ex) : new LinkedHashMap<>();
@@ -193,9 +181,6 @@ public class StandaloneWebRunner {
         }
     }
 
-    /**
-     * Generates a random UUID session cookie ({@code AURASID}) and redirects to {@code /events}.
-     */
     private static void loginAndRedirect(HttpExchange ex, EventDAO.UserAccount account) throws IOException {
         String sid = UUID.randomUUID().toString();
         SESSIONS.put(sid, new SessionRecord(account));
@@ -203,10 +188,6 @@ public class StandaloneWebRunner {
         redirect(ex, "/events");
     }
 
-    /**
-     * Handles role-isolated CRUD, vendor status locking, QR escrow settlement, and concierge
-     * note dispatch on {@code /events}.
-     */
     private static void handleEvents(HttpExchange ex) throws IOException {
         EventDAO.UserAccount user = getActiveUser(ex);
         if (user == null) {
@@ -265,9 +246,6 @@ public class StandaloneWebRunner {
         sendHtml(ex, 200, renderDashboardHtml(user, events, q));
     }
 
-    /**
-     * Renders the responsive landing page with session-aware portal navigation and the Three Pillars.
-     */
     private static String renderHomeHtml(EventDAO.UserAccount user) {
         boolean loggedIn = (user != null);
         String portalHref = loggedIn ? "/events" : "/login.jsp";
@@ -322,13 +300,10 @@ public class StandaloneWebRunner {
             + "<div class='pillar-card'><div><div class='pillar-num'>03 / ZERO-TRUST TELEMETRY</div><h3>Encrypted Dispatch</h3>"
             + "<p>Asynchronous thread-pooled concierge notifications and role-isolated portals for Verified Clients and Syndicate Vendors.</p></div>"
             + "<a href='/telemetry.jsp' class='pillar-link'>Open Role-Isolated Terminal &rarr;</a></div>"
-            + "</div></section></body></html>";
+            + "</div></section><script src='/js/app.js'></script></body></html>";
     }
 
-    /**
-     * Renders Pillar 01: Verified Heritage Palace Enclaves and live single-client date-lock checker.
-     */
-    private static String renderSanctuariesHtml(EventDAO.UserAccount user, String checkVenue, String checkDate) {
+   private static String renderSanctuariesHtml(EventDAO.UserAccount user, String checkVenue, String checkDate) {
         boolean loggedIn = (user != null);
         boolean isVendor = loggedIn && "VENDOR".equalsIgnoreCase(user.role);
         String portalHref = loggedIn ? "/events" : "/login.jsp";
@@ -370,12 +345,9 @@ public class StandaloneWebRunner {
             + "<form method='GET' action='/sanctuaries.jsp' style='display:flex;flex-wrap:wrap;gap:12px;align-items:center;'>"
             + "<select name='checkVenue' class='inp'><option>Taj Lake Palace, Udaipur</option><option>Umaid Bhawan Palace, Jodhpur</option><option>Rambagh Royal Enclave, Jaipur</option></select>"
             + "<input type='date' name='checkDate' class='inp' value='" + (checkDate != null ? Event.escapeHtml(checkDate) : "2026-12-31") + "' required>"
-            + "<button type='submit' class='btn-gold'>VERIFY DATE LOCK</button></form>" + resultHtml + "</div></div></body></html>";
+            + "<button type='submit' class='btn-gold'>VERIFY DATE LOCK</button></form>" + resultHtml + "</div></div><script src='/js/app.js'></script></body></html>";
     }
 
-    /**
-     * Renders Pillar 02: Polymorphic Logistics & Escrow Fee Estimator.
-     */
     private static String renderLogisticsHtml(EventDAO.UserAccount user) {
         boolean loggedIn = (user != null);
         boolean isVendor = loggedIn && "VENDOR".equalsIgnoreCase(user.role);
@@ -414,12 +386,9 @@ public class StandaloneWebRunner {
             + "var c=document.getElementById('eClearance').value;var b=(t==='SUMMIT')?40000:25000;var pg=(t==='SUMMIT')?2200*g:1500*g;"
             + "var a=(t==='SUMMIT'&&c==='Maximum Discretion')?15000:0;document.getElementById('baseFee').innerText=fmt(b);document.getElementById('guestFee').innerText=fmt(pg);"
             + "document.getElementById('airFee').innerText=fmt(a);document.getElementById('totalFee').innerText=fmt(b+pg+a);"
-            + "if(loggedIn&&!isVendor){document.getElementById('proceedBtn').href='/events?presetType='+t+'&presetGuests='+g+'#commissionForm';}}recalc();</script></body></html>";
+            + "if(loggedIn&&!isVendor){document.getElementById('proceedBtn').href='/events?presetType='+t+'&presetGuests='+g+'#commissionForm';}}recalc();</script><script src='/js/app.js'></script></body></html>";
     }
 
-    /**
-     * Renders Pillar 03: Zero-Trust Telemetry & Privacy Vault metrics.
-     */
     private static String renderTelemetryHtml(EventDAO.UserAccount user) {
         boolean loggedIn = (user != null);
         String portalHref = loggedIn ? "/events" : "/login.jsp";
@@ -453,13 +422,9 @@ public class StandaloneWebRunner {
             + "<li><strong>Zero-Exposure Mandate:</strong> Sovereign gatherings prohibit unencrypted media uploads, EXIF metadata leaks, or public guest testimonials.</li>"
             + "<li><strong>Blind Vendor Fulfillment:</strong> Syndicate vendors receive venue coordinates and clearance tiers while patron names remain redacted (<code>Redacted (Client #ID)</code>).</li>"
             + "<li><strong>Role-Isolated Session Guard:</strong> Every <code>/events</code> request is intercepted by <code>AuthFilter</code> and cryptographically hashed via SHA-256.</li></ul>"
-            + "<a href='" + portalHref + "' class='btn-gold'>" + launchText + "</a></div></div></body></html>";
+            + "<a href='" + portalHref + "' class='btn-gold'>" + launchText + "</a></div></div><script src='/js/app.js'></script></body></html>";
     }
 
-    /**
-     * Renders the role-isolated dashboard ({@code /events}) with QR Escrow billing modal,
-     * printable Royal Access Pass voucher modal, encrypted concierge notes, and booking form.
-     */
     private static String renderDashboardHtml(EventDAO.UserAccount user, List<Event> events, Map<String, String> q) {
         String success = q.get("success");
         String error = q.get("error");
@@ -594,18 +559,17 @@ public class StandaloneWebRunner {
 
         sb.append("<script>")
           .append("function openPayModal(id,title,amt){document.getElementById('payEventId').value=id;document.getElementById('payTitle').innerText=title;")
-          .append("document.getElementById('payAmount').innerText=amt;document.getElementById('qrImg').src='https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=AURAPRIVE-ESCROW-PRV'+id;")
+          .append("document.getElementById('payAmount').innerText=amt;var img=document.getElementById('qrImg');")
+          .append("img.onerror=function(){this.onerror=null;this.src='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"180\" height=\"180\" viewBox=\"0 0 180 180\"><rect width=\"180\" height=\"180\" fill=\"#ffffff\"/><rect x=\"12\" y=\"12\" width=\"44\" height=\"44\" fill=\"none\" stroke=\"#0a0908\" stroke-width=\"8\"/><rect x=\"24\" y=\"24\" width=\"20\" height=\"20\" fill=\"#0a0908\"/><rect x=\"124\" y=\"12\" width=\"44\" height=\"44\" fill=\"none\" stroke=\"#0a0908\" stroke-width=\"8\"/><rect x=\"136\" y=\"24\" width=\"20\" height=\"20\" fill=\"#0a0908\"/><rect x=\"12\" y=\"124\" width=\"44\" height=\"44\" fill=\"none\" stroke=\"#0a0908\" stroke-width=\"8\"/><rect x=\"24\" y=\"136\" width=\"20\" height=\"20\" fill=\"#0a0908\"/><rect x=\"74\" y=\"20\" width=\"12\" height=\"12\" fill=\"#0a0908\"/><rect x=\"94\" y=\"36\" width=\"12\" height=\"12\" fill=\"#0a0908\"/><rect x=\"74\" y=\"74\" width=\"32\" height=\"32\" fill=\"#d4af37\"/><text x=\"90\" y=\"94\" font-family=\"monospace\" font-size=\"11\" font-weight=\"bold\" text-anchor=\"middle\" fill=\"#0a0908\">PRV'+id+'</text><rect x=\"20\" y=\"78\" width=\"16\" height=\"16\" fill=\"#0a0908\"/><rect x=\"136\" y=\"82\" width=\"24\" height=\"14\" fill=\"#0a0908\"/><rect x=\"82\" y=\"132\" width=\"18\" height=\"28\" fill=\"#0a0908\"/><rect x=\"124\" y=\"128\" width=\"36\" height=\"16\" fill=\"#0a0908\"/></svg>');if(window.AuraPriveQuiz){window.AuraPriveQuiz.open(true);}};")
+          .append("img.src='https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=AURAPRIVE-ESCROW-PRV'+id;")
           .append("document.getElementById('payModal').style.display='flex';}")
           .append("function openVoucherModal(code,title,venue,date,amt,ref){document.getElementById('vCode').innerText=code;")
           .append("document.getElementById('vDetails').innerHTML='<strong>Engagement:</strong> '+title+'<br><strong>Sanctuary:</strong> '+venue+'<br><strong>Date:</strong> '+date+'<br><strong>Escrow Settled:</strong> '+amt+'<br><strong>Wire Ref:</strong> '+ref;")
           .append("document.getElementById('voucherModal').style.display='flex';}")
-          .append("</script></div></body></html>");
+          .append("</script><script src='/js/app.js'></script></div></body></html>");
         return sb.toString();
     }
 
-    /**
-     * Serves static CSS and JavaScript files from {@code src/main/webapp}.
-     */
     private static void serveStatic(HttpExchange ex, String filePath, String contentType) throws IOException {
         Path p = Paths.get(filePath);
         if (!Files.exists(p)) {
@@ -620,9 +584,6 @@ public class StandaloneWebRunner {
         }
     }
 
-    /**
-     * Writes an HTML response payload with UTF-8 encoding.
-     */
     private static void sendHtml(HttpExchange ex, int code, String html) throws IOException {
         byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8");
@@ -632,18 +593,12 @@ public class StandaloneWebRunner {
         }
     }
 
-    /**
-     * Issues an HTTP 302 redirect to {@code location}.
-     */
     private static void redirect(HttpExchange ex, String location) throws IOException {
         ex.getResponseHeaders().set("Location", location);
         ex.sendResponseHeaders(302, -1);
         ex.close();
     }
 
-    /**
-     * Extracts the {@code AURASID} session identifier from incoming HTTP {@code Cookie} headers.
-     */
     private static String getSessionCookie(HttpExchange ex) {
         List<String> cookies = ex.getRequestHeaders().get("Cookie");
         if (cookies == null) {
@@ -660,17 +615,11 @@ public class StandaloneWebRunner {
         return null;
     }
 
-    /**
-     * Parses URL-encoded form parameters from an HTTP POST request body.
-     */
     private static Map<String, String> parseForm(HttpExchange ex) throws IOException {
         String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         return parseQuery(body);
     }
 
-    /**
-     * Decodes URL query string pairs into an insertion-ordered map.
-     */
     private static Map<String, String> parseQuery(String raw) {
         Map<String, String> map = new LinkedHashMap<>();
         if (raw == null || raw.isEmpty()) {
