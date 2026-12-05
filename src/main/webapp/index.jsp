@@ -5,8 +5,7 @@ String.valueOf(session.getAttribute("userRole")) : ""; boolean isLoggedIn =
 !loggedInRole.isEmpty(); String ctx = request.getContextPath(); String
 portalHref = isLoggedIn ? (ctx + "/events") : (ctx + "/login.jsp"); String
 powerHref = isLoggedIn ? (ctx + "/auth?action=logout") : (ctx + "/login.jsp");
-String powerTitle = isLoggedIn ? "Sign Out & Terminate Session" : "Sign In to
-Portal"; %>
+String powerTitle = isLoggedIn ? "Sign Out & Terminate Session" : "Sign In to Portal"; %>
 <!DOCTYPE html>
 <html lang="en">
   <head>
