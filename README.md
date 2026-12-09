@@ -2,18 +2,18 @@
 
 Aura Privé is a privacy-first private concierge and event curation platform. The system orchestrates zero-exposure royal galas, heritage palace buyouts, and closed-door diplomatic summits with strict confidentiality, dynamic polymorphic pricing, QR escrow settlement, and role-isolated access control.
 
-The application is built on a Core Java backend, utilizing JDBC (`db.properties`) for relational MariaDB persistence, Java Servlets, Filters, REST/JSON Telemetry, and JSPs for web execution, and an OKLCH glassmorphism UI.
+The application is built on a Core Java backend using JDBC (`db.properties`) for relational MariaDB persistence, Java Servlets, Filters, REST/JSON Telemetry, and JSPs for web execution, an automated **JUnit 5 (24-test)** verification suite, and a responsive OKLCH glassmorphism UI.
 
 ---
 
 ## 1. Project Team (B.Tech CSE — Semester 3)
 
-| Name                  | Role                                                        |
-| :-------------------- | :---------------------------------------------------------- |
-| **Lalan Kumar Dev**   | Lead Developer, Frontend & Database Architect (`01Dev-hub`) |
-| **Bicky Kumar**       | Team Leader                                                 |
-| **Kanhaiya Kushwaha** | Database & Documentation Updates                            |
-| **Mohit Agarwal**     | Team Member                                                 |
+| Name                  | Role                                    | Key Responsibilities                                              |
+| :-------------------- | :-------------------------------------- | :---------------------------------------------------------------- |
+| **Bicky Kumar**       | Team Leader                             | Team coordination, review scheduling & milestone tracking         |
+| **Lalan Kumar Dev**   | Lead Full-Stack Architect (`01Dev-hub`) | Primary dev (Java/Servlet/UI), MariaDB, JUnit 5 QA & presentation |
+| **Kanhaiya Kushwaha** | Database & Documentation Support        | SQL verification queries, repo documentation & UI screenshots     |
+| **Mohit Agarwal**     | Manual QA Tester                        | Manual UI flow testing & edge-case validation                     |
 
 ---
 
@@ -23,39 +23,23 @@ The application is built on a Core Java backend, utilizing JDBC (`db.properties`
 
 ![Landing Page](docs/landing.png)
 
-### Unified Access Gate & Account Registration
-
-![Account Creation](docs/account_create.png)
-
 ### Restricted Concierge Terminal & Escrow Engine
 
 ![Concierge Dashboard](docs/dashboard.png)
 
-### Client Portal, Past-Date Validation Guard & Vendor Redaction
+### Live Database & JUnit 5 Verification
 
-![Client View](docs/client_view.png)
-
-![Past-Date Validation Guard](docs/client_past_date_guard.png)
-
-![Vendor Redaction](docs/vendor_view.png)
-
-### Automated Verification Suite & Live MariaDB JDBC Checks
-
-![Terminal Verification](docs/terminal_run_test.png)
-
-![Database Check Table](docs/database_check.png)
-
-![Database Check](docs/database_check2.png)
+![Database Check](docs/database_check.png)
 
 ---
 
 ## 3. Review 2 Innovation & Extra Effort Highlights
 
 1. **Zero-Trust Blind Vendor Fulfillment:** Syndicate vendors accept and deploy logistics for engagements while client identities remain redacted (`Redacted (Client #ID)`), preventing VIP identity leaks.
-2. **Sovereign QR Escrow & Printable Royal Access Pass:** Generates dynamic payment QR codes (with automatic local SVG QR fallback when offline), records verified wire/UTR references in `event_payments`, and issues printable access passes (`PASS-AP-XXX`).
-3. **Dual-Mode Persistence & Failover Engine:** Operates seamlessly against live **MariaDB** via externalized `db.properties` and automatically fails over to a thread-safe, disk-persisted store (`data/users_store.properties`) when run offline.
-4. **Offline Sovereign Vault Trivia:** Automatically detects dropped internet connectivity and launches a Royal Burgundy, Emerald & 24K Gold trivia overlay covering luxury hospitality and heritage palace records, complete with multiple close controls and an 8-question Grand Sovereign Verdict summary.
-5. **Live REST/JSON Telemetry Endpoint (`/api/telemetry`):** Exposes real-time active engagement counts, settled voucher metrics, and thread-pool dispatch statistics without leaking patron PII.
+2. **Sovereign QR Escrow & Printable Royal Access Pass:** Generates dynamic payment QR codes (with automatic local SVG QR fallback when offline), records verified wire/UTR references in `event_payments`, and issues printable access passes (`PASS-AP-XXX-YYY`).
+3. **Salted SHA-256 Authentication & Dual-Mode Persistence:** Uses per-user 16-byte `SecureRandom` salts with constant-time verification (`MessageDigest.isEqual`) inside a dedicated `UserDAO`, persisting to live **MariaDB** via `db.properties` with automatic disk-backed failover (`data/users_store.properties`) when offline.
+4. **Offline Sovereign Vault Trivia:** Automatically detects dropped internet connectivity and launches a factual luxury hospitality and heritage palace trivia overlay, alongside a bottom-right launcher for live demos.
+5. **Live REST/JSON Telemetry Endpoint (`/api/telemetry`):** Exposes real-time active engagement counts, settled voucher metrics, projected escrow volume, and thread-pool dispatch statistics without exposing patron PII.
 6. **Containerized & Cloud-Ready Blueprints:** Includes `Dockerfile`, `docker-compose.yml`, and `render.yaml` for reproducible deployment.
 
 ---
@@ -64,27 +48,34 @@ The application is built on a Core Java backend, utilizing JDBC (`db.properties`
 
 ### Model-View-Controller (MVC) & Role-Based Security
 
-- **Model:** Encapsulates business logic, domain entities (`Event`, `GalaEvent`, `SummitEvent`), type-safe enumerations (`EventType`, `SecurityClearance`, `VendorStatus`, `PaymentStatus`), and split server-side payload validation (`validatePayload()` and `validateNewBooking()`).
-- **View:** Responsive JSPs (`index.jsp`, `login.jsp`, `dashboard.jsp`, `sanctuaries.jsp`, `logistics.jsp`, `telemetry.jsp`) with XSS output sanitization (`Event.escapeHtml()`), mobile viewport meta tags, `@media` breakpoints, and an OKLCH 24K gold and obsidian glassmorphism theme.
-- **Controller & Security Filter:** `EventServlet.java`, `AuthServlet.java`, `TelemetryApiServlet.java`, and `AuthFilter.java` (`@WebFilter({"/events", "/dashboard.jsp"})`) enforce role-isolated HTTP sessions (`ADMIN`, `CLIENT`, `VENDOR`), handle persistent account registration, and coordinate full CRUD and escrow operations.
+- **Model:** Encapsulates domain entities (`Event`, `GalaEvent`, `SummitEvent`), type-safe enumerations (`EventType`, `SecurityClearance`, `VendorStatus`, `PaymentStatus`), and split server-side payload validation (`validatePayload()` and `validateNewBooking()`).
+- **View:** Responsive JSPs (`index.jsp`, `login.jsp`, `dashboard.jsp`, `sanctuaries.jsp`, `logistics.jsp`, `telemetry.jsp`) with XSS output sanitization (`Event.escapeHtml()`), viewport meta tags, `@media` breakpoints, and `StandaloneHtmlRenderer` for embedded HTTP mode.
+- **Controller & Security Filter:** `EventServlet.java`, `AuthServlet.java`, `TelemetryApiServlet.java`, and `AuthFilter.java` (`@WebFilter({"/events", "/dashboard.jsp"})`) enforce role-isolated HTTP sessions (`ADMIN`, `CLIENT`, `VENDOR`), session-fixation rotation on login, and full CRUD/escrow workflows.
 
 ### Object-Oriented Design (OOP)
 
 - **Interfaces (`SecuredEntity.java`):** Defines formal clearance contracts enforcing verification across high-profile entities.
-- **Inheritance & Abstract Classes (`Event.java`):** Root abstraction encapsulating core event attributes, date validation (`LocalDate`), security clearance allow-lists, and escrow voucher state.
-- **Polymorphism (`GalaEvent.java`, `SummitEvent.java`):** Specialized subclasses overriding `calculateBaseLogisticsFee()` to dynamically compute custom pricing based on event architecture, VIP volume, and zero-airspace surcharges.
+- **Inheritance & Abstract Classes (`Event.java`):** Root abstraction encapsulating shared attributes, ISO date validation (`LocalDate`), guest capacity bounds (`1–500`), security clearance allow-lists, and escrow voucher state.
+- **Polymorphism (`GalaEvent.java`, `SummitEvent.java`):** Subclasses overriding `calculateBaseLogisticsFee()` to dynamically compute fees (`$25k + $1.5k/guest` for Galas; `$40k + $2.2k/guest` plus a `$15k` zero-airspace surcharge under `Maximum Discretion` for Summits).
 - **Type-Safe Enumerations:** `EventType`, `SecurityClearance`, `VendorStatus`, and `PaymentStatus` replace raw string comparisons with compile-time constants.
-- **Exception Handling (`ExclusiveAccessException.java`):** Custom checked domain exception thrown and caught across `Event`, `EventDAO`, `VIPRegistry.register()`, `AuthServlet`, and `EventServlet`.
+- **Exception Handling (`ExclusiveAccessException.java`):** Custom checked domain exception (`serialVersionUID = 1L`) enforcing clearance contracts, date locking, and input validation across every layer.
 
 ### Collections, Generics & Concurrency
 
 - **Generic Registry (`VIPRegistry<T extends SecuredEntity>`):** Enforces compile-time type safety over Java Collections (`List<T>`) and validates entities upon registration.
-- **Thread-Safe Simulator & Multithreading (`DiscreetNotificationService.java`):** Uses `Executors.newFixedThreadPool(3)` for non-blocking background dispatches with `AtomicInteger` tracking, alongside `CopyOnWriteArrayList`, `ConcurrentHashMap`, and `AtomicInteger` ID sequences in `EventDAO`.
+- **Concurrency (`DiscreetNotificationService.java` & DAOs):** Uses `Executors.newFixedThreadPool(3)` for non-blocking background dispatches with `AtomicInteger` tracking, alongside `CopyOnWriteArrayList`, `ConcurrentHashMap`, and synchronized check-then-act locks in `EventDAO` and `UserDAO`.
 
-### Data Access Layer (JDBC & DAO)
+### Modular Data Access Layer (JDBC & DAO)
 
-- **Externalized Config & Singleton Connection (`DBConfig.java`, `DatabaseConnection.java`):** Reads JDBC URL, credentials, and driver settings from local `db.properties` (templated via `db.properties.example`) with environment variable overrides (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`).
-- **Data Access Object (`EventDAO.java`):** Encapsulates full CRUD logic (`INSERT`, `SELECT ... LEFT JOIN clients`, `UPDATE`, `DELETE`), escrow ledger entries (`event_payments`), encrypted concierge notes (`concierge_messages`), and persistent user authentication (`users`).
+- **Externalized Config & Singleton Connection (`DBConfig.java`, `DatabaseConnection.java`):** Reads JDBC URL, credentials, driver, and configurable demo passcode (`demo.passcode` / `AURAPRIVE_DEMO_PASSCODE`) from local `db.properties` with environment variable overrides.
+- **Separated DAOs (`EventDAO.java` & `UserDAO.java`):** `EventDAO` handles engagement CRUD (`LEFT JOIN clients`), single-client venue locking, escrow settlement (`event_payments`), and concierge dispatches (`concierge_messages`), while `UserDAO` isolates identity management and salted SHA-256 cryptography.
+
+### Automated JUnit 5 Verification (`src/test/java`)
+
+- **24 Isolated JUnit 5 (`@Test`) Assertions** executed via `junit-platform-console-standalone-1.10.2.jar` using dynamic `LocalDate.now()` dates and `@AfterEach` teardown cleanup so test runs leave zero mutated database records:
+  - `DomainAndSecurityTest` (10 tests): Polymorphic fees, airspace surcharges, past-date and capacity boundaries, `VIPRegistry<T>`, enums, XSS escaping, `DBConfig`, salted SHA-256 uniqueness, and full user registration/password rotation lifecycle.
+  - `EventAndEscrowDAOTest` (6 tests): Double-booking prevention, escrow settlement + Royal Pass voucher issuance + ledger verification, blank/short reference rejection, single-vendor exclusivity locking, protocol/note updates, and cascade-safe cancellation.
+  - `ServletAndFilterTest` (8 tests): `AuthFilter` blocking/allowing sessions, `AuthServlet` invalid login/session-fixation rotation/logout, `EventServlet` client isolation/admin directories/vendor restrictions/create+delete lifecycle, and `TelemetryApiServlet` JSON contract.
 
 ---
 
@@ -100,70 +91,73 @@ AuraPrive-EventManagement/
 │   └── javapro.sql                              # Master SQL entry script
 ├── docs/
 │   ├── account_create.png                       # Unified login & account creation gate preview
-│   ├── client_past_date_guard.png               # Server-side past-date rejection guard preview
-│   ├── client_view.png                          # Private client sanctuary & live telemetry preview
+│   ├── client_past_date_guard.png               # Past-date validation guard preview
+│   ├── client_view.png                          # Private client sanctuary & escrow preview
 │   ├── dashboard.png                            # Concierge terminal preview
-│   ├── database_check.png                       # Terminal JDBC database verification view (table form)
-│   ├── database_check2.png                      # Terminal JDBC database verification view
-│   ├── landing.png                              # Login page where user lands first as website runs
-│   ├── terminal_run_test.png                    # Automated UnitTestSuite & EscrowAuditTest output
-│   └── vendor_view.png                          # Syndicate vendor blind logistics dispatch preview
+│   ├── database_check.png                       # Live JDBC database verification output
+│   ├── database_check2.png                      # Multi-table relational query verification
+│   ├── landing.png                              # Client-facing bespoke landing portal preview
+│   ├── terminal_run_test.png                    # Automated JUnit 5 & verification suite output
+│   └── vendor_view.png                          # Syndicate vendor blind-redaction preview
 │
 ├── lib/
-│   └── mysql-connector-j-8.3.0.jar              # MySQL/MariaDB JDBC connector library
+│   ├── junit-platform-console-standalone-1.10.2.jar # JUnit 5 Jupiter test engine & console runner
+│   ├── mysql-connector-j-8.3.0.jar              # MySQL/MariaDB JDBC connector library
+│   └── servlet-api.jar                          # Java Servlet 4.0 API for compilation & testing
 │
 ├── src/
-│   └── main/
-│       ├── java/
-│       │   └── com/auraprive/
-│       │       ├── dao/
-│       │       │   ├── DBConfig.java            # Externalized db.properties & env loader
-│       │       │   ├── DatabaseConnection.java  # Thread-safe JDBC Singleton connection manager
-│       │       │   └── EventDAO.java            # Full CRUD, JOINs, Escrow & persistent user store
-│       │       ├── exception/
-│       │       │   └── ExclusiveAccessException.java # Custom security exception wrapper
-│       │       ├── model/
-│       │       │   ├── SecuredEntity.java       # Access contract interface
-│       │       │   ├── Event.java               # Abstract base entity & split payload validators
-│       │       │   ├── GalaEvent.java           # Polymorphic implementation subclass 1
-│       │       │   ├── SummitEvent.java         # Polymorphic implementation subclass 2
-│       │       │   ├── VIPRegistry.java         # Type-safe bounded Generic collection
-│       │       │   ├── EventType.java           # Enum: GALA, SUMMIT
-│       │       │   ├── SecurityClearance.java   # Enum: approved security protocols
-│       │       │   ├── VendorStatus.java        # Enum: vendor fulfillment states
-│       │       │   └── PaymentStatus.java       # Enum: escrow & royal pass states
-│       │       ├── service/
-│       │       │   └── DiscreetNotificationService.java # ExecutorService thread-pool worker
-│       │       ├── servlet/
-│       │       │   ├── AuthFilter.java          # @WebFilter protecting /events & /dashboard.jsp
-│       │       │   ├── AuthServlet.java         # Multi-role login, signup & password controller
-│       │       │   ├── EventServlet.java        # Role-isolated CRUD, Escrow & Notes controller
-│       │       │   └── TelemetryApiServlet.java # Live JSON telemetry endpoint (/api/telemetry)
-│       │       ├── EscrowAuditTest.java         # Standalone Royal Pass & guest boundary audit test
-│       │       ├── StandaloneWebRunner.java     # Embedded HTTP server with 30-min session cookies
-│       │       ├── SystemVerification.java      # 5-test rubric verifier & interactive CLI menu
-│       │       └── UnitTestSuite.java           # 10-point automated unit & security test suite
-│       │
-│       └── webapp/
-│           ├── css/
-│           │   └── luxury-style.css             # OKLCH Glassmorphism responsive UI (@media rules)
-│           ├── js/
-│           │   └── app.js                       # Offline Sovereign Vault Trivia & UI enhancements
-│           ├── index.jsp                        # Client-facing bespoke entry portal
-│           ├── login.jsp                        # Role-based login, sign-up & password change gate
-│           ├── dashboard.jsp                    # Role-isolated dashboard, QR Escrow & Royal Pass UI
-│           ├── sanctuaries.jsp                  # Pillar 01: Heritage palace enclaves & date-lock check
-│           ├── logistics.jsp                    # Pillar 02: Polymorphic logistics & escrow calculator
-│           ├── telemetry.jsp                    # Pillar 03: Zero-trust telemetry & privacy vault
-│           └── WEB-INF/
-│               └── web.xml                      # Deployment descriptor
+│   ├── main/
+│   │   ├── java/com/auraprive/
+│   │   │   ├── dao/
+│   │   │   │   ├── DBConfig.java                # Externalized db.properties & env config loader
+│   │   │   │   ├── DatabaseConnection.java      # Thread-safe JDBC Singleton connection manager
+│   │   │   │   ├── EventDAO.java                # Engagement CRUD, JOINs, Escrow & Notes DAO
+│   │   │   │   └── UserDAO.java                 # Salted SHA-256 auth & persistent user store DAO
+│   │   │   ├── exception/
+│   │   │   │   └── ExclusiveAccessException.java # Custom checked security & validation exception
+│   │   │   ├── model/
+│   │   │   │   ├── SecuredEntity.java           # Access contract interface
+│   │   │   │   ├── Event.java                   # Abstract base entity & split payload validators
+│   │   │   │   ├── GalaEvent.java               # Polymorphic subclass 1
+│   │   │   │   ├── SummitEvent.java             # Polymorphic subclass 2
+│   │   │   │   ├── VIPRegistry.java             # Type-safe bounded Generic collection
+│   │   │   │   ├── EventType.java               # Enum: GALA, SUMMIT
+│   │   │   │   ├── SecurityClearance.java       # Enum: approved security protocols
+│   │   │   │   ├── VendorStatus.java            # Enum: vendor fulfillment states
+│   │   │   │   └── PaymentStatus.java           # Enum: escrow & royal pass states
+│   │   │   ├── service/
+│   │   │   │   └── DiscreetNotificationService.java # ExecutorService thread-pool worker
+│   │   │   ├── servlet/
+│   │   │   │   ├── AuthFilter.java              # @WebFilter protecting /events & /dashboard.jsp
+│   │   │   │   ├── AuthServlet.java             # Multi-role login, signup & password controller
+│   │   │   │   ├── EventServlet.java            # Role-isolated CRUD, Escrow & Notes controller
+│   │   │   │   └── TelemetryApiServlet.java     # Live JSON telemetry endpoint (/api/telemetry)
+│   │   │   ├── StandaloneHtmlRenderer.java      # Presentation renderer for embedded HTTP mode
+│   │   │   ├── StandaloneWebRunner.java         # Embedded HTTP server with 30-min session cookies
+│   │   │   └── SystemVerification.java          # 5-step rubric verifier & interactive CLI menu
+│   │   │
+│   │   └── webapp/
+│   │       ├── css/luxury-style.css             # OKLCH Glassmorphism responsive UI (@media rules)
+│   │       ├── js/app.js                        # Offline Sovereign Vault Trivia & UI enhancements
+│   │       ├── index.jsp                        # Client-facing bespoke entry portal
+│   │       ├── login.jsp                        # Role-based login, sign-up & password change gate
+│   │       ├── dashboard.jsp                    # Role-isolated dashboard, QR Escrow & Royal Pass UI
+│   │       ├── sanctuaries.jsp                  # Pillar 01: Heritage palace enclaves & date-lock check
+│   │       ├── logistics.jsp                    # Pillar 02: Polymorphic logistics & escrow calculator
+│   │       ├── telemetry.jsp                    # Pillar 03: Zero-trust telemetry & privacy vault
+│   │       └── WEB-INF/web.xml                  # Deployment descriptor
+│   │
+│   └── test/java/com/auraprive/
+│       ├── DomainAndSecurityTest.java           # JUnit 5: OOP, bounds, generics, XSS & salted auth
+│       ├── EventAndEscrowDAOTest.java           # JUnit 5: DAO date locks, escrow ledger & cleanup
+│       └── servlet/ServletAndFilterTest.java    # JUnit 5: AuthFilter, Auth/Event/Telemetry Servlets
 │
-├── .gitignore                                   # Excludes compiled bytecode, data/ & local db.properties
-├── db.properties.example                        # Sample JDBC configuration template
-├── Dockerfile                                   # Container image definition (launches StandaloneWebRunner)
+├── .gitignore                                   # Excludes bytecode, data/, zips & local db.properties
+├── db.properties.example                        # Safe configuration template for evaluators
+├── Dockerfile                                   # Container image definition
 ├── docker-compose.yml                           # Multi-container JVM + MariaDB stack
 ├── render.yaml                                  # Free-tier cloud deployment blueprint
-├── run-verification.bat                         # One-click compiler, test runner & web launcher
+├── run-verification.bat                         # Compiles all packages, runs JUnit 5 & launches portal
 └── README.md                                    # Architectural specification & execution guide
 ```
 
@@ -174,38 +168,32 @@ AuraPrive-EventManagement/
 ### Prerequisites
 
 - **Java Development Kit (JDK):** Version 11, 17, or 21+
-- **Database (Optional):** MariaDB or MySQL Server on port `3306`. _(If MariaDB/MySQL is not running, the application automatically runs in **Thread-Safe Offline Simulator Mode** with disk-backed user persistence in `data/users_store.properties`)._
+- **Database (Optional):** MariaDB or MySQL Server on port `3306`. _(If MariaDB/MySQL is offline, the application automatically runs in **Thread-Safe Offline Simulator Mode** with disk-backed user persistence in `data/users_store.properties`)._
 
-### One-Click Launch (Windows)
+### One-Click Build, JUnit 5 Test & Launch (Windows)
 
 1. Extract or clone the `AuraPrive-EventManagement` folder.
-2. Double-click **`run-verification.bat`** (or run `.\run-verification.bat` in PowerShell).
-3. The script compiles all source files into `out/`, runs the **10 automated assertions in `UnitTestSuite`**, executes **`EscrowAuditTest`** and the **5 integration checks in `SystemVerification`**, opens **`http://localhost:8080/login.jsp`** in your browser, and starts the interactive terminal console.
+2. Copy `db.properties.example` to `db.properties` and set your local MariaDB password _(or leave blank for Offline Mode)_.
+3. Run **`.\run-verification.bat`** (or double-click it).
+4. The script compiles **all production sources including `servlet/`**, compiles and executes all **24 JUnit 5 tests**, runs the **5 integration checks in `SystemVerification`**, opens **`http://localhost:8080/login.jsp`**, and exposes **`http://localhost:8080/api/telemetry`**.
 
-### Default Evaluator Test Accounts (Passcode: `123456` for all)
+### Default Evaluator Test Accounts (Default Passcode: `123456`, configurable via `demo.passcode`)
 
-- **Admin / Developer Console:** `admin@pro.abc` (Full CRUD & multi-table administration across Events, Clients, Vendors, and Escrow Ledger)
+- **Admin / Developer Console:** `admin@pro.abc` (Full CRUD & multi-table oversight across Events, Clients, Vendors, and Escrow Ledger)
 - **Client Portal:** `client@pro.abc` (Isolated private bookings, QR Escrow payment settlement, and Royal Access Pass vouchers)
 - **Vendor Portal:** `ven@pro.abc` (Accept, deploy, or decline engagements with redacted client identities)
 
-### Real MariaDB / MySQL Database Setup
+### Live MariaDB / MySQL Database Setup
 
-1. Load the split schema and seed records:
-   ```powershell
-   Get-Content database/schema.sql, database/seed_data.sql | mysql -u root -p
-   ```
-2. Copy `db.properties.example` to `db.properties` and set `db.password=your_password` (or pass via environment variable before launching `run-verification.bat`):
-   ```powershell
-   $env:DB_PASSWORD="your_mysql_root_password"
-   .\run-verification.bat
-   ```
-3. _(Optional)_ Run `database/verification_queries.sql` in MariaDB to inspect multi-table `JOIN`s and escrow totals.
+```powershell
+Get-Content database/schema.sql, database/seed_data.sql | mysql -u root -p
+```
 
 ### Deploying to Apache Tomcat 9
 
-1. Compile the classes including the Servlets and Filter against Tomcat's `servlet-api.jar`:
+1. Compile production classes directly into `WEB-INF/classes`:
    ```powershell
-   javac -encoding UTF-8 -d src/main/webapp/WEB-INF/classes -cp "lib/mysql-connector-j-8.3.0.jar;$env:CATALINA_HOME/lib/servlet-api.jar;src/main/java" src/main/java/com/auraprive/exception/*.java src/main/java/com/auraprive/model/*.java src/main/java/com/auraprive/service/*.java src/main/java/com/auraprive/dao/*.java src/main/java/com/auraprive/servlet/*.java
+   javac -encoding UTF-8 -d src/main/webapp/WEB-INF/classes -cp "lib/mysql-connector-j-8.3.0.jar;lib/servlet-api.jar;src/main/java" src/main/java/com/auraprive/exception/*.java src/main/java/com/auraprive/model/*.java src/main/java/com/auraprive/service/*.java src/main/java/com/auraprive/dao/*.java src/main/java/com/auraprive/servlet/*.java
    ```
 2. Copy `lib/mysql-connector-j-8.3.0.jar` into `src/main/webapp/WEB-INF/lib/` and deploy `src/main/webapp` to `$CATALINA_HOME/webapps/auraprive`.
 
@@ -219,18 +207,18 @@ docker-compose up --build
 
 ## 7. Scope & Enterprise Roadmap
 
-- **Connection Pooling:** `DatabaseConnection` maintains a single thread-safe shared JDBC `Connection` instance to stay dependency-free; high-concurrency production deployments can replace it with `HikariCP`.
-- **Adaptive Password Hashing:** Account passcodes are hashed using standard `SHA-256` (`MessageDigest`) and persisted across both MariaDB (`users`) and local disk (`data/users_store.properties`); enterprise deployments can upgrade to salted `Argon2` or `BCrypt`.
+- **Connection Pooling:** `DatabaseConnection` maintains a thread-safe shared JDBC `Connection` instance to stay lightweight without external build managers; high-concurrency production deployments can swap in `HikariCP`.
+- **Key Derivation Hardening:** Passcodes use per-user 16-byte salted `SHA-256` with constant-time verification (`MessageDigest.isEqual`); enterprise deployments can upgrade to memory-hard `Argon2id` or `BCrypt`.
 
 ---
 
 ## 8. Review 1 vs. Review 2 Progression
 
-| Feature Area            | Review 1 Baseline     | Review 2 Upgrade                                                                                                           |
-| :---------------------- | :-------------------- | :------------------------------------------------------------------------------------------------------------------------- |
-| **Payments & Billing**  | Fee calculation only  | Interactive QR/Wire Escrow modal (with offline SVG fallback), `event_payments` ledger & printable Royal Access Pass        |
-| **Type Safety**         | Raw status strings    | 4 compile-time Java `enum`s (`EventType`, `SecurityClearance`, `VendorStatus`, `PaymentStatus`)                            |
-| **User Persistence**    | In-memory map only    | Relational `users` table in MariaDB + disk-backed offline fallback (`data/users_store.properties`)                         |
-| **Configuration & SQL** | Single SQL file & env | Externalized `db.properties` (`DBConfig.java` + `db.properties.example`) + split `schema.sql`, `seed_data.sql` & audit SQL |
-| **Responsive UI & QA**  | Desktop CSS only      | Mobile `@media` breakpoints, viewport meta tags across JSPs & Royal Offline Sovereign Vault Trivia                         |
-| **Testing & DevOps**    | 5-step rubric check   | 10-point `UnitTestSuite` + `EscrowAuditTest` + `/api/telemetry` JSON endpoint + Docker/Render configs                      |
+| Feature Area               | Review 1 Baseline                    | Review 2 Upgrade                                                                                                                                 |
+| :------------------------- | :----------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Testing & QA**           | 5-step console check only            | **24 automated JUnit 5 (`@Test`) assertions** across Models, DAOs, Escrow, Servlets & `AuthFilter` with `@AfterEach` cleanup                     |
+| **Security & Auth**        | In-memory users / plain hash         | Dedicated `UserDAO` with per-user **salted SHA-256**, constant-time verification, session-fixation rotation & `AuthFilter`                       |
+| **Payments & Billing**     | Fee calculation only                 | Interactive QR/Wire Escrow modal (offline SVG fallback), `event_payments` ledger & printable Royal Access Pass                                   |
+| **Type Safety**            | Raw status strings                   | 4 compile-time Java `enum`s (`EventType`, `SecurityClearance`, `VendorStatus`, `PaymentStatus`)                                                  |
+| **Architecture & SQL**     | Single SQL file & monolithic classes | Split `UserDAO` + `StandaloneHtmlRenderer`, externalized `db.properties`, and modular `schema.sql`, `seed_data.sql` & `verification_queries.sql` |
+| **Responsive UI & Extras** | Desktop CSS only                     | Mobile `@media` breakpoints, viewport meta tags, `/api/telemetry` JSON endpoint, Offline Vault Trivia & Docker/Render blueprints                 |

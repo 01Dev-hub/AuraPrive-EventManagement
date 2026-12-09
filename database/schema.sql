@@ -18,7 +18,7 @@ DROP TABLE IF EXISTS users;
 CREATE TABLE users (
     user_id INT AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(150) NOT NULL UNIQUE,
-    password_hash VARCHAR(64) NOT NULL,
+    password_hash VARCHAR(128) NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'CLIENT',
     display_name VARCHAR(120) NOT NULL,
     client_id INT NOT NULL DEFAULT 0,

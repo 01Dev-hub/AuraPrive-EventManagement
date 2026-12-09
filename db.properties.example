@@ -1,6 +1,7 @@
-# Aura Privé — Sample JDBC Database Configuration Template
+# Aura Privé — Sample JDBC & Demo Configuration Template
 # Copy this file to 'db.properties' and set your local MariaDB/MySQL password.
 db.url=jdbc:mysql://localhost:3306/auraprive_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
 db.user=root
 db.password=CHANGE_ME
 db.driver=com.mysql.cj.jdbc.Driver
+demo.passcode=123456

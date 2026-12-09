@@ -1,16 +1,9 @@
-# Compiled Java bytecode & build outputs
 out/
-src/main/webapp/WEB-INF/classes/
-*.class
-
-# Local secrets & runtime offline user store (keep db.properties.example tracked)
-db.properties
 data/
-
-# IDE, OS & log files
-.vscode/
-.idea/
-*.iml
-*.log
-.DS_Store
-Thumbs.db
+db.properties
+.github/
+src/main/java/com/auraprive/out/
+src/main/webapp/WEB-INF/classes/
+src/main/webapp/WEB-INF/lib/
+*.class
+*.zip

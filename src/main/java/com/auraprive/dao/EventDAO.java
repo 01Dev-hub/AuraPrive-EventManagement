@@ -3,9 +3,6 @@ package com.auraprive.dao;
 import com.auraprive.exception.ExclusiveAccessException;
 import com.auraprive.model.*;
 
-import java.io.*;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -13,25 +10,19 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Thread-safe Data Access Object (DAO) managing relational MariaDB persistence and
- * automatic disk-backed offline failover for Aura Privé.
+ * Thread-safe Data Access Object (DAO) managing engagements, clients, vendors,
+ * Sovereign Escrow payments, and encrypted concierge dispatches for Aura Privé.
  * <p>
- * Handles full event CRUD with {@code LEFT JOIN} client resolution, single-client venue
- * date locking, Sovereign Escrow payment ledger entries, Royal Access Pass voucher issuance,
- * encrypted Client–Vendor concierge notes, and SHA-256 user account persistence.
+ * Identity persistence and salted SHA-256 credential hashing are delegated to {@link UserDAO}.
  * </p>
  */
 public class EventDAO {
 
-    /**
-     * Lightweight key-value map representing a database row for clients, vendors, or payments.
-     */
+    /** Lightweight key-value map representing a database row for clients, vendors, or payments. */
     public static class RecordMap extends LinkedHashMap<String, Object> {
     }
 
-    /**
-     * Immutable representation of an authenticated platform account.
-     */
+    /** Immutable representation of an authenticated platform account. */
     public static class UserAccount {
         public final String email;
         public final String passwordHash;
@@ -39,15 +30,6 @@ public class EventDAO {
         public final String displayName;
         public final int clientId;
 
-        /**
-         * Constructs a user credential record.
-         *
-         * @param email        normalized lowercase email identifier
-         * @param passwordHash hex-encoded SHA-256 hash of the user's passcode
-         * @param role         access role ({@code ADMIN}, {@code CLIENT}, or {@code VENDOR})
-         * @param displayName  human-readable account name
-         * @param clientId     linked patron ID in {@code clients} table ({@code 0} for Admin/Vendor)
-         */
         public UserAccount(String email, String passwordHash, String role, String displayName, int clientId) {
             this.email = email.toLowerCase();
             this.passwordHash = passwordHash;
@@ -57,40 +39,33 @@ public class EventDAO {
         }
     }
 
-    // Monitor lock serializing compound check-then-act JDBC and fallback writes
     private static final Object DB_LOCK = new Object();
-    private static final String OFFLINE_USER_STORE = "data/users_store.properties";
 
-    // Thread-safe atomic sequences for offline fallback primary key generation
     private static final AtomicInteger EVENT_SEQ = new AtomicInteger(3);
     private static final AtomicInteger CLIENT_SEQ = new AtomicInteger(4);
     private static final AtomicInteger VENDOR_SEQ = new AtomicInteger(4);
     private static final AtomicInteger PAYMENT_SEQ = new AtomicInteger(2);
 
-    // Concurrent fallback collections active when MariaDB is unavailable
     private static final List<Event> FALLBACK_EVENTS = new CopyOnWriteArrayList<>();
     private static final Map<Integer, RecordMap> FALLBACK_CLIENTS = new ConcurrentHashMap<>();
     private static final List<RecordMap> FALLBACK_VENDORS = new CopyOnWriteArrayList<>();
     private static final List<RecordMap> FALLBACK_PAYMENTS = new CopyOnWriteArrayList<>();
-    private static final Map<String, UserAccount> FALLBACK_USERS = new ConcurrentHashMap<>();
+
+    private final UserDAO userDAO = new UserDAO();
 
     static {
         seedFallbackData();
-        loadOfflineUsersFromDisk();
     }
 
-    /**
-     * Populates default evaluator credentials and Indian heritage palace sample records
-     * for immediate zero-config execution.
-     */
+    /** Keeps the offline client ID sequence ahead of loaded disk user accounts. */
+    static void ensureClientSequenceAtLeast(int minValue) {
+        CLIENT_SEQ.accumulateAndGet(minValue, Math::max);
+    }
+
     private static void seedFallbackData() {
         if (!FALLBACK_CLIENTS.isEmpty()) {
             return;
         }
-        String defaultHash = sha256("123456");
-        FALLBACK_USERS.put("admin@pro.abc", new UserAccount("admin@pro.abc", defaultHash, "ADMIN", "Executive Admin", 0));
-        FALLBACK_USERS.put("client@pro.abc", new UserAccount("client@pro.abc", defaultHash, "CLIENT", "Rajeshwar Singhania", 3));
-        FALLBACK_USERS.put("ven@pro.abc", new UserAccount("ven@pro.abc", defaultHash, "VENDOR", "Garuda Tactical", 0));
 
         RecordMap c1 = new RecordMap();
         c1.put("client_id", 1);
@@ -162,235 +137,32 @@ public class EventDAO {
         FALLBACK_PAYMENTS.add(p1);
     }
 
-    /**
-     * Loads previously self-registered user accounts from {@code data/users_store.properties}
-     * so offline logins persist across JVM restarts.
-     */
-    private static void loadOfflineUsersFromDisk() {
-        File file = new File(OFFLINE_USER_STORE);
-        if (!file.exists()) {
-            return;
-        }
-        Properties props = new Properties();
-        try (FileInputStream in = new FileInputStream(file)) {
-            props.load(in);
-            for (String email : props.stringPropertyNames()) {
-                String[] parts = props.getProperty(email, "").split("\\|", 4);
-                if (parts.length == 4) {
-                    int cid = Integer.parseInt(parts[3]);
-                    FALLBACK_USERS.put(email.toLowerCase(),
-                            new UserAccount(email, parts[0], parts[1], parts[2], cid));
-                    if ("CLIENT".equalsIgnoreCase(parts[1]) && cid >= CLIENT_SEQ.get()) {
-                        CLIENT_SEQ.set(cid + 1);
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-            // Ignore malformed local store and continue with seeded defaults
-        }
-    }
+    // --- Delegated Identity & Salted Credential Operations (UserDAO) ---
 
-    /**
-     * Flushes all offline user accounts and password hashes to {@code data/users_store.properties}.
-     */
-    private static synchronized void saveOfflineUsersToDisk() {
-        try {
-            File file = new File(OFFLINE_USER_STORE);
-            if (file.getParentFile() != null) {
-                file.getParentFile().mkdirs();
-            }
-            Properties props = new Properties();
-            for (UserAccount u : FALLBACK_USERS.values()) {
-                props.setProperty(u.email, u.passwordHash + "|" + u.role + "|" + u.displayName + "|" + u.clientId);
-            }
-            try (FileOutputStream out = new FileOutputStream(file)) {
-                props.store(out, "Aura Prive Persistent Offline User Store");
-            }
-        } catch (IOException ignored) {
-        }
-    }
-
-    /**
-     * Verifies user credentials against MariaDB {@code users} table first, falling back
-     * to the disk-backed offline user store if the database is unreachable.
-     *
-     * @param email         login email address
-     * @param plainPassword plaintext passcode entered at login
-     * @return matching {@link UserAccount}, or {@code null} if authentication fails
-     */
     public UserAccount authenticateUser(String email, String plainPassword) {
-        if (email == null || plainPassword == null) {
-            return null;
-        }
-        String cleanEmail = email.trim().toLowerCase();
-        String expectedHash = sha256(plainPassword);
-
-        String sql = "SELECT email, password_hash, role, display_name, client_id FROM users WHERE email = ?";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, cleanEmail);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    String dbHash = rs.getString("password_hash");
-                    if (expectedHash.equalsIgnoreCase(dbHash)) {
-                        return new UserAccount(
-                                rs.getString("email"),
-                                dbHash,
-                                rs.getString("role"),
-                                rs.getString("display_name"),
-                                rs.getInt("client_id")
-                        );
-                    }
-                    return null;
-                }
-            }
-        } catch (SQLException ignored) {
-            // MariaDB offline: verify against persistent local user store
-        }
-
-        UserAccount cached = FALLBACK_USERS.get(cleanEmail);
-        if (cached != null && expectedHash.equalsIgnoreCase(cached.passwordHash)) {
-            return cached;
-        }
-        return null;
+        return userDAO.authenticateUser(email, plainPassword);
     }
 
-    /**
-     * Registers a new Client or Vendor account permanently in MariaDB and the local disk store.
-     *
-     * @param email         unique account email
-     * @param plainPassword plaintext passcode (minimum 6 characters)
-     * @param role          requested role ({@code CLIENT} or {@code VENDOR})
-     * @param fullName      patron or organization display name
-     * @param tier          membership tier or vendor specialty
-     * @return newly created {@link UserAccount}
-     * @throws ExclusiveAccessException if validation fails or email is already registered
-     */
     public UserAccount registerNewUser(String email, String plainPassword, String role, String fullName, String tier)
             throws ExclusiveAccessException {
-        if (email == null || !email.trim().contains("@")) {
-            throw new ExclusiveAccessException("A valid encrypted email address is required.");
-        }
-        if (plainPassword == null || plainPassword.length() < 6) {
-            throw new ExclusiveAccessException("Passcode must be at least 6 characters.");
-        }
-        String cleanEmail = email.trim().toLowerCase();
-        String cleanRole = "VENDOR".equalsIgnoreCase(role) ? "VENDOR" : "CLIENT";
-        String cleanName = (fullName == null || fullName.trim().isEmpty()) ? "Verified Member" : fullName.trim();
-        String cleanTier = (tier == null || tier.trim().isEmpty())
-                ? ("VENDOR".equals(cleanRole) ? "Executive Security" : "Sovereign Founders Circle")
-                : tier.trim();
-        String passHash = sha256(plainPassword);
-
-        synchronized (DB_LOCK) {
-            String checkSql = "SELECT user_id FROM users WHERE email = ?";
-            String insertUserSql = "INSERT INTO users (email, password_hash, role, display_name, client_id) VALUES (?, ?, ?, ?, ?)";
-            try (Connection conn = DatabaseConnection.getConnection();
-                 PreparedStatement psCheck = conn.prepareStatement(checkSql)) {
-                psCheck.setString(1, cleanEmail);
-                try (ResultSet rs = psCheck.executeQuery()) {
-                    if (rs.next()) {
-                        throw new ExclusiveAccessException("Account already exists for: " + cleanEmail);
-                    }
-                }
-
-                // Create corresponding profile row in clients or elite_vendors
-                int clientId = 0;
-                if ("CLIENT".equals(cleanRole)) {
-                    clientId = registerClientAccount(cleanName, cleanTier, cleanEmail);
-                } else {
-                    registerVendorAccount(cleanName, cleanTier, "Maximum Discretion", cleanEmail);
-                }
-
-                try (PreparedStatement psIns = conn.prepareStatement(insertUserSql)) {
-                    psIns.setString(1, cleanEmail);
-                    psIns.setString(2, passHash);
-                    psIns.setString(3, cleanRole);
-                    psIns.setString(4, cleanName);
-                    psIns.setInt(5, clientId);
-                    psIns.executeUpdate();
-                }
-
-                UserAccount created = new UserAccount(cleanEmail, passHash, cleanRole, cleanName, clientId);
-                FALLBACK_USERS.put(cleanEmail, created);
-                saveOfflineUsersToDisk();
-                return created;
-            } catch (SQLException e) {
-                if (FALLBACK_USERS.containsKey(cleanEmail)) {
-                    throw new ExclusiveAccessException("Account already exists for: " + cleanEmail);
-                }
-                int clientId = 0;
-                if ("CLIENT".equals(cleanRole)) {
-                    clientId = registerClientAccount(cleanName, cleanTier, cleanEmail);
-                } else {
-                    registerVendorAccount(cleanName, cleanTier, "Maximum Discretion", cleanEmail);
-                }
-                UserAccount created = new UserAccount(cleanEmail, passHash, cleanRole, cleanName, clientId);
-                FALLBACK_USERS.put(cleanEmail, created);
-                saveOfflineUsersToDisk();
-                return created;
-            }
-        }
+        return userDAO.registerNewUser(this, email, plainPassword, role, fullName, tier);
     }
 
-    /**
-     * Rotates an existing user's passcode after verifying their current credentials.
-     *
-     * @param email           account email
-     * @param currentPassword existing passcode for verification
-     * @param newPassword     new passcode (minimum 6 characters)
-     * @throws ExclusiveAccessException if current credentials are invalid or new passcode is too short
-     */
     public void updateUserPassword(String email, String currentPassword, String newPassword)
             throws ExclusiveAccessException {
-        if (newPassword == null || newPassword.length() < 6) {
-            throw new ExclusiveAccessException("New passcode must be at least 6 characters.");
-        }
-        UserAccount verified = authenticateUser(email, currentPassword);
-        if (verified == null) {
-            throw new ExclusiveAccessException("Current email or passcode is incorrect.");
-        }
-        String newHash = sha256(newPassword);
-        synchronized (DB_LOCK) {
-            String sql = "UPDATE users SET password_hash = ? WHERE email = ?";
-            try (Connection conn = DatabaseConnection.getConnection();
-                 PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setString(1, newHash);
-                ps.setString(2, verified.email);
-                ps.executeUpdate();
-            } catch (SQLException ignored) {
-            }
-            FALLBACK_USERS.put(verified.email,
-                    new UserAccount(verified.email, newHash, verified.role, verified.displayName, verified.clientId));
-            saveOfflineUsersToDisk();
-        }
+        userDAO.updateUserPassword(email, currentPassword, newPassword);
     }
 
-    /**
-     * Computes a lowercase hex-encoded SHA-256 digest of the supplied input string.
-     *
-     * @param input plaintext string
-     * @return 64-character SHA-256 hex digest
-     */
+    public void deleteUserByEmail(String email) {
+        userDAO.deleteUserByEmail(email);
+    }
+
     public static String sha256(String input) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(input.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder();
-            for (byte b : hash) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString();
-        } catch (Exception e) {
-            return input;
-        }
+        return UserDAO.sha256(input);
     }
 
-    /**
-     * Retrieves all engagements joined with client names via {@code LEFT JOIN clients}.
-     *
-     * @return ordered list of {@link Event} instances
-     */
+    // --- Engagement, Escrow & Logistics CRUD ---
+
     public List<Event> getAllEvents() {
         synchronized (DB_LOCK) {
             List<Event> list = new ArrayList<>();
@@ -410,16 +182,9 @@ public class EventDAO {
         }
     }
 
-    /**
-     * Filters engagements belonging exclusively to the specified client ID.
-     *
-     * @param clientId patron identifier
-     * @return list of engagements owned by {@code clientId}
-     */
     public List<Event> getEventsByClientId(int clientId) {
-        List<Event> all = getAllEvents();
         List<Event> filtered = new ArrayList<>();
-        for (Event ev : all) {
+        for (Event ev : getAllEvents()) {
             if (ev.getClientId() == clientId) {
                 filtered.add(ev);
             }
@@ -427,12 +192,6 @@ public class EventDAO {
         return filtered;
     }
 
-    /**
-     * Looks up a single engagement by primary key.
-     *
-     * @param eventId engagement ID
-     * @return matching {@link Event} or {@code null} if not found
-     */
     public Event getEventById(int eventId) {
         for (Event ev : getAllEvents()) {
             if (ev.getId() == eventId) {
@@ -442,14 +201,6 @@ public class EventDAO {
         return null;
     }
 
-    /**
-     * Checks single-client sanctuary exclusivity for a given venue and date.
-     *
-     * @param venue          sanctuary palace name
-     * @param date           target ISO date (YYYY-MM-DD)
-     * @param excludeEventId event ID to exclude during updates ({@code 0} for new bookings)
-     * @return {@code true} if no active engagement holds that venue on that date
-     */
     public boolean isVenueAvailable(String venue, String date, int excludeEventId) {
         if (venue == null || date == null) {
             return false;
@@ -469,13 +220,6 @@ public class EventDAO {
         return true;
     }
 
-    /**
-     * Validates and inserts a new engagement while enforcing single-client date locking.
-     *
-     * @param event domain entity to persist
-     * @return generated {@code event_id}
-     * @throws ExclusiveAccessException if payload validation fails or venue is already booked
-     */
     public int registerEvent(Event event) throws ExclusiveAccessException {
         event.validateNewBooking();
         synchronized (DB_LOCK) {
@@ -522,14 +266,6 @@ public class EventDAO {
         }
     }
 
-    /**
-     * Updates security clearance protocol and VIP delegate count for an existing engagement.
-     *
-     * @param eventId       target engagement ID
-     * @param securityLevel approved clearance protocol
-     * @param vipGuests     updated VIP guest count (1–500)
-     * @throws ExclusiveAccessException if parameters are invalid
-     */
     public void updateEventProtocolAndGuests(int eventId, String securityLevel, int vipGuests)
             throws ExclusiveAccessException {
         if (!SecurityClearance.isValid(securityLevel)) {
@@ -557,14 +293,6 @@ public class EventDAO {
         }
     }
 
-    /**
-     * Updates vendor fulfillment status while enforcing single-vendor exclusivity locking.
-     *
-     * @param eventId     target engagement ID
-     * @param newStatus   updated fulfillment label
-     * @param vendorEmail authenticated vendor email claiming or updating the engagement
-     * @throws ExclusiveAccessException if the engagement is already locked to another vendor
-     */
     public void updateVendorFulfillment(int eventId, String newStatus, String vendorEmail)
             throws ExclusiveAccessException {
         synchronized (DB_LOCK) {
@@ -600,18 +328,6 @@ public class EventDAO {
         }
     }
 
-    /**
-     * Settles Sovereign Escrow payment, records an audit entry in {@code event_payments},
-     * and generates a unique Royal Access Pass voucher code ({@code PASS-AP-XXX-YYY}).
-     *
-     * @param eventId  engagement ID being settled
-     * @param clientId commissioning patron ID
-     * @param amount   polymorphic logistics fee in USD
-     * @param method   payment channel description
-     * @param txRef    UTR or wire reference string (minimum 4 characters)
-     * @return issued Royal Access Pass voucher code
-     * @throws ExclusiveAccessException if {@code txRef} is invalid or engagement does not exist
-     */
     public String settleEventPayment(int eventId, int clientId, double amount, String method, String txRef)
             throws ExclusiveAccessException {
         if (txRef == null || txRef.trim().length() < 4) {
@@ -672,15 +388,6 @@ public class EventDAO {
         }
     }
 
-    /**
-     * Appends a role-tagged logistics dispatch note to {@code concierge_messages} and updates
-     * the latest note displayed on the engagement row.
-     *
-     * @param eventId    target engagement ID
-     * @param senderRole sender role ({@code CLIENT}, {@code VENDOR}, or {@code ADMIN})
-     * @param noteText   message body
-     * @throws ExclusiveAccessException if {@code noteText} is blank
-     */
     public void addConciergeNote(int eventId, String senderRole, String noteText)
             throws ExclusiveAccessException {
         if (noteText == null || noteText.trim().length() < 2) {
@@ -714,29 +421,27 @@ public class EventDAO {
         }
     }
 
-    /**
-     * Deletes an engagement and releases its sanctuary calendar date lock.
-     *
-     * @param eventId engagement ID to cancel
-     */
     public void cancelEvent(int eventId) {
         synchronized (DB_LOCK) {
-            String sql = "DELETE FROM exclusive_events WHERE event_id = ?";
-            try (Connection conn = DatabaseConnection.getConnection();
-                 PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setInt(1, eventId);
-                ps.executeUpdate();
+            try (Connection conn = DatabaseConnection.getConnection()) {
+                try (PreparedStatement psMsg = conn.prepareStatement("DELETE FROM concierge_messages WHERE event_id = ?")) {
+                    psMsg.setInt(1, eventId);
+                    psMsg.executeUpdate();
+                }
+                try (PreparedStatement psPay = conn.prepareStatement("DELETE FROM event_payments WHERE event_id = ?")) {
+                    psPay.setInt(1, eventId);
+                    psPay.executeUpdate();
+                }
+                try (PreparedStatement psEvt = conn.prepareStatement("DELETE FROM exclusive_events WHERE event_id = ?")) {
+                    psEvt.setInt(1, eventId);
+                    psEvt.executeUpdate();
+                }
             } catch (SQLException e) {
                 FALLBACK_EVENTS.removeIf(ev -> ev.getId() == eventId);
+                FALLBACK_PAYMENTS.removeIf(p -> Integer.valueOf(eventId).equals(p.get("event_id")));
             }
         }
     }
-
-    /**
-     * Fetches all registered patrons from {@code clients}.
-     *
-     * @return list of client record maps
-     */
     public List<RecordMap> getAllClients() {
         List<RecordMap> list = new ArrayList<>();
         String sql = "SELECT client_id, full_name, membership_tier, encrypted_contact FROM clients ORDER BY client_id ASC";
@@ -757,11 +462,6 @@ public class EventDAO {
         }
     }
 
-    /**
-     * Fetches all cleared syndicate partners from {@code elite_vendors}.
-     *
-     * @return list of vendor record maps
-     */
     public List<RecordMap> getAllVendors() {
         List<RecordMap> list = new ArrayList<>();
         String sql = "SELECT vendor_id, vendor_name, specialty, clearance_level, contact_email, clearance_verified FROM elite_vendors ORDER BY vendor_id ASC";
@@ -784,11 +484,6 @@ public class EventDAO {
         }
     }
 
-    /**
-     * Fetches all settled escrow ledger entries from {@code event_payments}.
-     *
-     * @return list of payment record maps
-     */
     public List<RecordMap> getAllPayments() {
         List<RecordMap> list = new ArrayList<>();
         String sql = "SELECT * FROM event_payments ORDER BY payment_id ASC";
@@ -813,14 +508,6 @@ public class EventDAO {
         }
     }
 
-    /**
-     * Inserts a new patron profile into {@code clients} and returns its generated {@code client_id}.
-     *
-     * @param fullName patron display name
-     * @param tier     membership tier
-     * @param email    contact email
-     * @return generated {@code client_id}
-     */
     public int registerClientAccount(String fullName, String tier, String email) {
         String sql = "INSERT INTO clients (full_name, membership_tier, encrypted_contact) VALUES (?, ?, ?)";
         try (Connection conn = DatabaseConnection.getConnection();
@@ -847,14 +534,6 @@ public class EventDAO {
         return 3;
     }
 
-    /**
-     * Inserts a new syndicate partner profile into {@code elite_vendors}.
-     *
-     * @param vendorName organization name
-     * @param specialty  operational specialty
-     * @param clearance  approved clearance tier
-     * @param email      vendor contact email
-     */
     public void registerVendorAccount(String vendorName, String specialty, String clearance, String email) {
         String sql = "INSERT INTO elite_vendors (vendor_name, specialty, clearance_level, contact_email, clearance_verified) VALUES (?, ?, ?, ?, TRUE)";
         try (Connection conn = DatabaseConnection.getConnection();
@@ -876,10 +555,6 @@ public class EventDAO {
         }
     }
 
-    /**
-     * Maps a JDBC {@link ResultSet} row into either a {@link GalaEvent} or {@link SummitEvent}
-     * subclass instance based on {@link EventType}.
-     */
     private Event mapRowToEvent(ResultSet rs) throws SQLException {
         int id = rs.getInt("event_id");
         String title = rs.getString("event_title");

@@ -13,7 +13,8 @@ import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
 /**
- * Security filter intercepting unauthenticated requests to /events and redirecting to login.jsp.
+ * Security filter intercepting unauthenticated requests to {@code /events} and
+ * {@code /dashboard.jsp}, redirecting unauthenticated users to {@code /login.jsp}.
  */
 @WebFilter({"/events", "/dashboard.jsp"})
 public class AuthFilter implements Filter {
@@ -28,8 +29,8 @@ public class AuthFilter implements Filter {
         HttpServletResponse res = (HttpServletResponse) response;
         HttpSession session = req.getSession(false);
 
-        if (session == null || session.getAttribute("loggedInRole") == null) {
-            res.sendRedirect(req.getContextPath() + "/login.jsp?err=Please+sign+in+to+access+the+portal.");
+        if (session == null || session.getAttribute("userRole") == null) {
+            res.sendRedirect(req.getContextPath() + "/login.jsp?error=Please+sign+in+to+access+the+portal.");
             return;
         }
         chain.doFilter(request, response);
