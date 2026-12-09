@@ -8,12 +8,12 @@ The application is built on a Core Java backend, utilizing JDBC (`db.properties`
 
 ## 1. Project Team (B.Tech CSE — Semester 3)
 
-| Name                  | Role                         |
-| :-------------------- | :--------------------------- |
-| **Bicky Kumar**       | Project Lead                 |
-| **Lalan Kumar Dev**   | Lead Developer (`01Dev-hub`) |
-| **Mohit Agarwal**     | Team Member                  |
-| **Kanhaiya Kushwaha** | Team Member                  |
+| Name                  | Role                                                        |
+| :-------------------- | :---------------------------------------------------------- |
+| **Lalan Kumar Dev**   | Lead Developer, Frontend & Database Architect (`01Dev-hub`) |
+| **Bicky Kumar**       | Team Leader                                                 |
+| **Kanhaiya Kushwaha** | Database & Documentation Updates                            |
+| **Mohit Agarwal**     | Team Member                                                 |
 
 ---
 
@@ -23,13 +23,29 @@ The application is built on a Core Java backend, utilizing JDBC (`db.properties`
 
 ![Landing Page](docs/landing.png)
 
-### Restricted Concierge Terminal & Database Engine
+### Unified Access Gate & Account Registration
+
+![Account Creation](docs/account_create.png)
+
+### Restricted Concierge Terminal & Escrow Engine
 
 ![Concierge Dashboard](docs/dashboard.png)
 
-### Live Database Verification via JDBC
+### Client Portal, Past-Date Validation Guard & Vendor Redaction
 
-![Database Check](docs/database_check.png)
+![Client View](docs/client_view.png)
+
+![Past-Date Validation Guard](docs/client_past_date_guard.png)
+
+![Vendor Redaction](docs/vendor_view.png)
+
+### Automated Verification Suite & Live MariaDB JDBC Checks
+
+![Terminal Verification](docs/terminal_run_test.png)
+
+![Database Check Table](docs/database_check.png)
+
+![Database Check](docs/database_check2.png)
 
 ---
 
@@ -38,8 +54,8 @@ The application is built on a Core Java backend, utilizing JDBC (`db.properties`
 1. **Zero-Trust Blind Vendor Fulfillment:** Syndicate vendors accept and deploy logistics for engagements while client identities remain redacted (`Redacted (Client #ID)`), preventing VIP identity leaks.
 2. **Sovereign QR Escrow & Printable Royal Access Pass:** Generates dynamic payment QR codes (with automatic local SVG QR fallback when offline), records verified wire/UTR references in `event_payments`, and issues printable access passes (`PASS-AP-XXX`).
 3. **Dual-Mode Persistence & Failover Engine:** Operates seamlessly against live **MariaDB** via externalized `db.properties` and automatically fails over to a thread-safe, disk-persisted store (`data/users_store.properties`) when run offline.
-4. **Offline Sovereign Vault Trivia:** Automatically detects dropped internet connectivity and launches a factual luxury hospitality and heritage palace trivia overlay, alongside a subtle bottom-right launcher for live demos.
-5. **Live REST/JSON Telemetry Endpoint (`/api/telemetry`):** Exposes real-time active engagement counts, settled voucher metrics, and thread-pool dispatch statistics.
+4. **Offline Sovereign Vault Trivia:** Automatically detects dropped internet connectivity and launches a Royal Burgundy, Emerald & 24K Gold trivia overlay covering luxury hospitality and heritage palace records, complete with multiple close controls and an 8-question Grand Sovereign Verdict summary.
+5. **Live REST/JSON Telemetry Endpoint (`/api/telemetry`):** Exposes real-time active engagement counts, settled voucher metrics, and thread-pool dispatch statistics without leaking patron PII.
 6. **Containerized & Cloud-Ready Blueprints:** Includes `Dockerfile`, `docker-compose.yml`, and `render.yaml` for reproducible deployment.
 
 ---
@@ -49,7 +65,7 @@ The application is built on a Core Java backend, utilizing JDBC (`db.properties`
 ### Model-View-Controller (MVC) & Role-Based Security
 
 - **Model:** Encapsulates business logic, domain entities (`Event`, `GalaEvent`, `SummitEvent`), type-safe enumerations (`EventType`, `SecurityClearance`, `VendorStatus`, `PaymentStatus`), and split server-side payload validation (`validatePayload()` and `validateNewBooking()`).
-- **View:** Responsive JSPs (`index.jsp`, `login.jsp`, `dashboard.jsp`, `sanctuaries.jsp`, `logistics.jsp`, `telemetry.jsp`) with XSS output sanitization (`Event.escapeHtml()`) and an OKLCH 24K gold and obsidian glassmorphism theme.
+- **View:** Responsive JSPs (`index.jsp`, `login.jsp`, `dashboard.jsp`, `sanctuaries.jsp`, `logistics.jsp`, `telemetry.jsp`) with XSS output sanitization (`Event.escapeHtml()`), mobile viewport meta tags, `@media` breakpoints, and an OKLCH 24K gold and obsidian glassmorphism theme.
 - **Controller & Security Filter:** `EventServlet.java`, `AuthServlet.java`, `TelemetryApiServlet.java`, and `AuthFilter.java` (`@WebFilter({"/events", "/dashboard.jsp"})`) enforce role-isolated HTTP sessions (`ADMIN`, `CLIENT`, `VENDOR`), handle persistent account registration, and coordinate full CRUD and escrow operations.
 
 ### Object-Oriented Design (OOP)
@@ -62,12 +78,12 @@ The application is built on a Core Java backend, utilizing JDBC (`db.properties`
 
 ### Collections, Generics & Concurrency
 
-- **Generic Registry (`VIPRegistry<T SecuredEntity extends>`):** Enforces compile-time type safety over Java Collections (`List<T>`) and validates entities upon registration.
+- **Generic Registry (`VIPRegistry<T extends SecuredEntity>`):** Enforces compile-time type safety over Java Collections (`List<T>`) and validates entities upon registration.
 - **Thread-Safe Simulator & Multithreading (`DiscreetNotificationService.java`):** Uses `Executors.newFixedThreadPool(3)` for non-blocking background dispatches with `AtomicInteger` tracking, alongside `CopyOnWriteArrayList`, `ConcurrentHashMap`, and `AtomicInteger` ID sequences in `EventDAO`.
 
 ### Data Access Layer (JDBC & DAO)
 
-- **Externalized Config & Singleton Connection (`DBConfig.java`, `DatabaseConnection.java`):** Reads JDBC URL, credentials, and driver settings from local `db.properties` with environment variable overrides (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`).
+- **Externalized Config & Singleton Connection (`DBConfig.java`, `DatabaseConnection.java`):** Reads JDBC URL, credentials, and driver settings from local `db.properties` (templated via `db.properties.example`) with environment variable overrides (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`).
 - **Data Access Object (`EventDAO.java`):** Encapsulates full CRUD logic (`INSERT`, `SELECT ... LEFT JOIN clients`, `UPDATE`, `DELETE`), escrow ledger entries (`event_payments`), encrypted concierge notes (`concierge_messages`), and persistent user authentication (`users`).
 
 ---
@@ -80,15 +96,18 @@ AuraPrive-EventManagement/
 ├── database/
 │   ├── schema.sql                               # Relational MariaDB DDL schema (6 tables)
 │   ├── seed_data.sql                            # Initial Indian palace, client, vendor & voucher records
+│   ├── verification_queries.sql                 # Multi-table JOIN & escrow revenue audit queries
 │   └── javapro.sql                              # Master SQL entry script
 ├── docs/
 │   ├── account_create.png                       # Unified login & account creation gate preview
+│   ├── client_past_date_guard.png               # Server-side past-date rejection guard preview
 │   ├── client_view.png                          # Private client sanctuary & live telemetry preview
 │   ├── dashboard.png                            # Concierge terminal preview
-│   ├── database_check.png                       # Terminal JDBC database verification view
-│   ├── landing.png                              # Client-facing bespoke landing portal preview
-│   ├── terminal_run_test.png                    # Standalone CLI rubric verifier output
-│   └── vendor_view.png                          # Syndicate vendor logistics dispatch preview
+│   ├── database_check.png                       # Terminal JDBC database verification view (table form)
+│   ├── database_check2.png                      # Terminal JDBC database verification view
+│   ├── landing.png                              # Login page where user lands first as website runs
+│   ├── terminal_run_test.png                    # Automated UnitTestSuite & EscrowAuditTest output
+│   └── vendor_view.png                          # Syndicate vendor blind logistics dispatch preview
 │
 ├── lib/
 │   └── mysql-connector-j-8.3.0.jar              # MySQL/MariaDB JDBC connector library
@@ -120,13 +139,14 @@ AuraPrive-EventManagement/
 │       │       │   ├── AuthServlet.java         # Multi-role login, signup & password controller
 │       │       │   ├── EventServlet.java        # Role-isolated CRUD, Escrow & Notes controller
 │       │       │   └── TelemetryApiServlet.java # Live JSON telemetry endpoint (/api/telemetry)
+│       │       ├── EscrowAuditTest.java         # Standalone Royal Pass & guest boundary audit test
 │       │       ├── StandaloneWebRunner.java     # Embedded HTTP server with 30-min session cookies
 │       │       ├── SystemVerification.java      # 5-test rubric verifier & interactive CLI menu
 │       │       └── UnitTestSuite.java           # 10-point automated unit & security test suite
 │       │
 │       └── webapp/
 │           ├── css/
-│           │   └── luxury-style.css             # OKLCH Glassmorphism responsive UI
+│           │   └── luxury-style.css             # OKLCH Glassmorphism responsive UI (@media rules)
 │           ├── js/
 │           │   └── app.js                       # Offline Sovereign Vault Trivia & UI enhancements
 │           ├── index.jsp                        # Client-facing bespoke entry portal
@@ -139,7 +159,8 @@ AuraPrive-EventManagement/
 │               └── web.xml                      # Deployment descriptor
 │
 ├── .gitignore                                   # Excludes compiled bytecode, data/ & local db.properties
-├── Dockerfile                                   # Container image definition
+├── db.properties.example                        # Sample JDBC configuration template
+├── Dockerfile                                   # Container image definition (launches StandaloneWebRunner)
 ├── docker-compose.yml                           # Multi-container JVM + MariaDB stack
 ├── render.yaml                                  # Free-tier cloud deployment blueprint
 ├── run-verification.bat                         # One-click compiler, test runner & web launcher
@@ -159,7 +180,7 @@ AuraPrive-EventManagement/
 
 1. Extract or clone the `AuraPrive-EventManagement` folder.
 2. Double-click **`run-verification.bat`** (or run `.\run-verification.bat` in PowerShell).
-3. The script compiles all source files into `out/`, runs the **10 automated assertions in `UnitTestSuite`**, executes the **5 integration checks in `SystemVerification`**, opens **`http://localhost:8080/login.jsp`** in your browser, and starts the interactive terminal console.
+3. The script compiles all source files into `out/`, runs the **10 automated assertions in `UnitTestSuite`**, executes **`EscrowAuditTest`** and the **5 integration checks in `SystemVerification`**, opens **`http://localhost:8080/login.jsp`** in your browser, and starts the interactive terminal console.
 
 ### Default Evaluator Test Accounts (Passcode: `123456` for all)
 
@@ -173,11 +194,12 @@ AuraPrive-EventManagement/
    ```powershell
    Get-Content database/schema.sql, database/seed_data.sql | mysql -u root -p
    ```
-2. Set your password via a local `db.properties` file (`db.password=your_password`) or environment variable before launching `run-verification.bat`:
+2. Copy `db.properties.example` to `db.properties` and set `db.password=your_password` (or pass via environment variable before launching `run-verification.bat`):
    ```powershell
    $env:DB_PASSWORD="your_mysql_root_password"
    .\run-verification.bat
    ```
+3. _(Optional)_ Run `database/verification_queries.sql` in MariaDB to inspect multi-table `JOIN`s and escrow totals.
 
 ### Deploying to Apache Tomcat 9
 
@@ -199,3 +221,16 @@ docker-compose up --build
 
 - **Connection Pooling:** `DatabaseConnection` maintains a single thread-safe shared JDBC `Connection` instance to stay dependency-free; high-concurrency production deployments can replace it with `HikariCP`.
 - **Adaptive Password Hashing:** Account passcodes are hashed using standard `SHA-256` (`MessageDigest`) and persisted across both MariaDB (`users`) and local disk (`data/users_store.properties`); enterprise deployments can upgrade to salted `Argon2` or `BCrypt`.
+
+---
+
+## 8. Review 1 vs. Review 2 Progression
+
+| Feature Area            | Review 1 Baseline     | Review 2 Upgrade                                                                                                           |
+| :---------------------- | :-------------------- | :------------------------------------------------------------------------------------------------------------------------- |
+| **Payments & Billing**  | Fee calculation only  | Interactive QR/Wire Escrow modal (with offline SVG fallback), `event_payments` ledger & printable Royal Access Pass        |
+| **Type Safety**         | Raw status strings    | 4 compile-time Java `enum`s (`EventType`, `SecurityClearance`, `VendorStatus`, `PaymentStatus`)                            |
+| **User Persistence**    | In-memory map only    | Relational `users` table in MariaDB + disk-backed offline fallback (`data/users_store.properties`)                         |
+| **Configuration & SQL** | Single SQL file & env | Externalized `db.properties` (`DBConfig.java` + `db.properties.example`) + split `schema.sql`, `seed_data.sql` & audit SQL |
+| **Responsive UI & QA**  | Desktop CSS only      | Mobile `@media` breakpoints, viewport meta tags across JSPs & Royal Offline Sovereign Vault Trivia                         |
+| **Testing & DevOps**    | 5-step rubric check   | 10-point `UnitTestSuite` + `EscrowAuditTest` + `/api/telemetry` JSON endpoint + Docker/Render configs                      |
