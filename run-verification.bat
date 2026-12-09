@@ -13,5 +13,11 @@ if %errorlevel% neq 0 (
     pause
     exit /b %errorlevel%
 )
+java -cp "lib/mysql-connector-j-8.3.0.jar;out" com.auraprive.EscrowAuditTest
+if %errorlevel% neq 0 (
+    echo [ESCROW AUDIT FAILED] Fix escrow audit failure above.
+    pause
+    exit /b %errorlevel%
+)
 java -cp "lib/mysql-connector-j-8.3.0.jar;out" com.auraprive.SystemVerification
 pause
