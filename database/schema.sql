@@ -1,7 +1,12 @@
--- AURA PRIVÉ — Relational Schema Definition (Review 2 + Persistent Users)
+-- ============================================================================
+-- AURA PRIVÉ — Relational MariaDB 12 Schema Definition (Review 2)
+-- Defines 6 normalized tables with foreign-key cascading and unique constraints
+-- ============================================================================
+
 CREATE DATABASE IF NOT EXISTS auraprive_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE auraprive_db;
 
+-- Drop child tables first to satisfy foreign-key dependency order
 DROP TABLE IF EXISTS concierge_messages;
 DROP TABLE IF EXISTS event_payments;
 DROP TABLE IF EXISTS exclusive_events;
@@ -9,6 +14,7 @@ DROP TABLE IF EXISTS elite_vendors;
 DROP TABLE IF EXISTS clients;
 DROP TABLE IF EXISTS users;
 
+-- 1. Persistent authentication credentials (SHA-256 hashed passcodes)
 CREATE TABLE users (
     user_id INT AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(150) NOT NULL UNIQUE,
@@ -19,6 +25,7 @@ CREATE TABLE users (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 2. Verified private patron profiles
 CREATE TABLE clients (
     client_id INT AUTO_INCREMENT PRIMARY KEY,
     full_name VARCHAR(120) NOT NULL,
@@ -27,6 +34,7 @@ CREATE TABLE clients (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 3. Cleared syndicate logistics & security partners
 CREATE TABLE elite_vendors (
     vendor_id INT AUTO_INCREMENT PRIMARY KEY,
     vendor_name VARCHAR(120) NOT NULL,
@@ -36,6 +44,7 @@ CREATE TABLE elite_vendors (
     clearance_verified BOOLEAN DEFAULT TRUE
 );
 
+-- 4. Commissioned private engagements, vendor lock state & escrow status
 CREATE TABLE exclusive_events (
     event_id INT AUTO_INCREMENT PRIMARY KEY,
     client_id INT NOT NULL DEFAULT 1,
@@ -54,6 +63,7 @@ CREATE TABLE exclusive_events (
     CONSTRAINT fk_event_client FOREIGN KEY (client_id) REFERENCES clients(client_id) ON DELETE CASCADE
 );
 
+-- 5. Sovereign Escrow settlement audit ledger & Royal Access Pass vouchers
 CREATE TABLE event_payments (
     payment_id INT AUTO_INCREMENT PRIMARY KEY,
     event_id INT NOT NULL,
@@ -67,6 +77,7 @@ CREATE TABLE event_payments (
     CONSTRAINT fk_payment_event FOREIGN KEY (event_id) REFERENCES exclusive_events(event_id) ON DELETE CASCADE
 );
 
+-- 6. Role-tagged Client-Vendor encrypted logistics dispatch log
 CREATE TABLE concierge_messages (
     message_id INT AUTO_INCREMENT PRIMARY KEY,
     event_id INT NOT NULL,
