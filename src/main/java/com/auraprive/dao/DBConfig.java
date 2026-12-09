@@ -6,7 +6,13 @@ import java.io.InputStream;
 import java.util.Properties;
 
 /**
- * Loads JDBC configuration from root db.properties with environment variable override.
+ * Externalized JDBC configuration loader for Aura Privé.
+ * <p>
+ * Reads {@code db.url}, {@code db.user}, {@code db.password}, and {@code db.driver}
+ * from root {@code db.properties} (or classpath resources) while allowing cloud/CI
+ * environment variables ({@code DB_URL}, {@code DB_USERNAME}, {@code DB_PASSWORD})
+ * to take precedence at runtime.
+ * </p>
  */
 public final class DBConfig {
 
@@ -24,7 +30,7 @@ public final class DBConfig {
                     PROPS.load(classIn);
                 }
             } catch (IOException ignoredToo) {
-                // Uses defaults and environment variables if db.properties is not found
+                // Fall back to defaults and environment variables
             }
         }
     }
@@ -32,6 +38,11 @@ public final class DBConfig {
     private DBConfig() {
     }
 
+    /**
+     * Resolves the JDBC connection URL from {@code DB_URL} or {@code db.properties}.
+     *
+     * @return JDBC connection string
+     */
     public static String getUrl() {
         String envUrl = System.getenv("DB_URL");
         if (envUrl != null && !envUrl.trim().isEmpty()) {
@@ -40,6 +51,11 @@ public final class DBConfig {
         return PROPS.getProperty("db.url", DEFAULT_URL).trim();
     }
 
+    /**
+     * Resolves the database username from {@code DB_USERNAME} or {@code db.properties}.
+     *
+     * @return database user name
+     */
     public static String getUser() {
         String envUser = System.getenv("DB_USERNAME");
         if (envUser != null && !envUser.trim().isEmpty()) {
@@ -48,6 +64,11 @@ public final class DBConfig {
         return PROPS.getProperty("db.user", DEFAULT_USER).trim();
     }
 
+    /**
+     * Resolves the database password from {@code DB_PASSWORD} or {@code db.properties}.
+     *
+     * @return database password (empty string if unset)
+     */
     public static String getPassword() {
         String envPass = System.getenv("DB_PASSWORD");
         if (envPass != null && !envPass.isEmpty()) {
@@ -56,6 +77,11 @@ public final class DBConfig {
         return PROPS.getProperty("db.password", "");
     }
 
+    /**
+     * Resolves the fully qualified JDBC driver class name.
+     *
+     * @return JDBC driver class name
+     */
     public static String getDriver() {
         return PROPS.getProperty("db.driver", DEFAULT_DRIVER).trim();
     }

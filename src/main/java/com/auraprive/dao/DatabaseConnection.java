@@ -5,7 +5,11 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 
 /**
- * Thread-safe Singleton JDBC Connection Manager reading from DBConfig (db.properties / Env).
+ * Thread-safe Singleton JDBC Connection Manager backed by {@link DBConfig}.
+ * <p>
+ * Lazily initializes and reuses a shared {@link Connection} to MariaDB/MySQL,
+ * automatically reconnecting if the underlying socket closes.
+ * </p>
  */
 public class DatabaseConnection {
 
@@ -15,6 +19,11 @@ public class DatabaseConnection {
     private DatabaseConnection() {
     }
 
+    /**
+     * Returns the singleton manager instance.
+     *
+     * @return shared {@link DatabaseConnection} instance
+     */
     public static synchronized DatabaseConnection getInstance() {
         if (instance == null) {
             instance = new DatabaseConnection();
@@ -22,6 +31,12 @@ public class DatabaseConnection {
         return instance;
     }
 
+    /**
+     * Opens or returns an active JDBC {@link Connection} configured via {@link DBConfig}.
+     *
+     * @return open {@link Connection} to {@code auraprive_db}
+     * @throws SQLException if the JDBC driver is missing or MariaDB is unreachable
+     */
     public static synchronized Connection getConnection() throws SQLException {
         String password = DBConfig.getPassword();
         if (password == null) {
