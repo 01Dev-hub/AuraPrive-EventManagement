@@ -42,7 +42,7 @@ public abstract class Event implements SecuredEntity {
      * @param venue         heritage palace or sanctuary location
      * @param date          scheduled date in ISO format (YYYY-MM-DD)
      * @param securityLevel approved clearance protocol label
-     * @param vipGuests     number of verified VIP attendees (1–500)
+     * @param vipGuests     number of verified VIP attendees (1-500)
      */
     public Event(int id, int clientId, String clientName, String title, String venue,
                  String date, String securityLevel, int vipGuests) {
@@ -62,24 +62,18 @@ public abstract class Event implements SecuredEntity {
         this.conciergeNotes = "Standard sovereign perimeter protocol active.";
     }
 
-    /**
-     * Overloaded constructor omitting explicit client name resolution.
-     */
+    /** Overloaded constructor omitting explicit client name resolution. */
     public Event(int id, int clientId, String title, String venue, String date,
                  String securityLevel, int vipGuests) {
         this(id, clientId, "Verified Patron", title, venue, date, securityLevel, vipGuests);
     }
 
-    /**
-     * Overloaded constructor defaulting to primary patron ID {@code 1}.
-     */
+    /** Overloaded constructor defaulting to primary patron ID {@code 1}. */
     public Event(int id, String title, String venue, String date, String securityLevel, int vipGuests) {
         this(id, 1, "Verified Patron", title, venue, date, securityLevel, vipGuests);
     }
 
-    /**
-     * Constructor for newly commissioned engagements prior to database ID assignment.
-     */
+    /** Constructor for newly commissioned engagements prior to database ID assignment. */
     public Event(String title, String venue, String date, String securityLevel, int vipGuests) {
         this(0, 1, "Verified Patron", title, venue, date, securityLevel, vipGuests);
     }
@@ -98,26 +92,16 @@ public abstract class Event implements SecuredEntity {
      */
     public abstract String getEventType();
 
-    /**
-     * Maps the subclass event type code to its type-safe {@link EventType} enum constant.
-     *
-     * @return corresponding {@link EventType}
-     */
+    /** Maps the subclass event type code to its type-safe {@link EventType} enum constant. */
     public EventType getEventTypeEnum() {
         return EventType.fromString(getEventType());
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public String getSecurityClearance() {
         return securityLevel;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public boolean verifyAccess() {
         return SecurityClearance.isValid(securityLevel) && title != null && !title.trim().isEmpty();
@@ -182,8 +166,6 @@ public abstract class Event implements SecuredEntity {
                     .replace("\"", "&quot;")
                     .replace("'", "&#39;");
     }
-
-    // --- Standard Getters & Setters ---
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
