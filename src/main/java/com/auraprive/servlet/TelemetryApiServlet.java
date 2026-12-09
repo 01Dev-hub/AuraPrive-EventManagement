@@ -13,7 +13,11 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Live JSON Telemetry & Escrow Audit API Endpoint (/api/telemetry).
+ * Live REST/JSON Telemetry & Escrow Audit API Endpoint mapped to {@code /api/telemetry}.
+ * <p>
+ * Aggregates real-time engagement counts, settled Royal Access Pass vouchers, projected
+ * escrow volume, and asynchronous notification metrics without exposing patron PII.
+ * </p>
  */
 @WebServlet("/api/telemetry")
 public class TelemetryApiServlet extends HttpServlet {
@@ -21,6 +25,13 @@ public class TelemetryApiServlet extends HttpServlet {
     private final EventDAO eventDAO = new EventDAO();
     private final DiscreetNotificationService notificationService = new DiscreetNotificationService();
 
+    /**
+     * Serializes platform telemetry and escrow metrics as a UTF-8 JSON payload.
+     *
+     * @param request  incoming HTTP GET request
+     * @param response HTTP response carrying {@code application/json}
+     * @throws IOException if writing to the response stream fails
+     */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("application/json; charset=UTF-8");
