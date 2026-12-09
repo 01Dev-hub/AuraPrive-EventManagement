@@ -1,7 +1,7 @@
 package com.auraprive.model;
 
 /**
- * Type-safe enumeration of approved security clearance protocols.
+ * Type-safe allow-list enumeration of approved security clearance protocols.
  */
 public enum SecurityClearance {
     MAXIMUM_DISCRETION("Maximum Discretion"),
@@ -15,10 +15,17 @@ public enum SecurityClearance {
         this.label = label;
     }
 
+    /** Returns the display label persisted in {@code exclusive_events.security_level}. */
     public String getLabel() {
         return label;
     }
 
+    /**
+     * Validates whether the provided string matches an approved clearance tier.
+     *
+     * @param input candidate security clearance label
+     * @return {@code true} if valid, {@code false} otherwise
+     */
     public static boolean isValid(String input) {
         if (input == null || input.trim().isEmpty()) {
             return false;

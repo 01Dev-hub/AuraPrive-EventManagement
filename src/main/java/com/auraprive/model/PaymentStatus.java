@@ -1,7 +1,7 @@
 package com.auraprive.model;
 
 /**
- * Type-safe enumeration for Sovereign Escrow & Invoice settlement lifecycle.
+ * Type-safe enumeration tracking Sovereign Escrow settlement and Royal Access Pass issuance.
  */
 public enum PaymentStatus {
     UNPAID_DEPOSIT("Awaiting Escrow Deposit"),
@@ -14,10 +14,17 @@ public enum PaymentStatus {
         this.label = label;
     }
 
+    /** Returns the display label persisted in {@code payment_status}. */
     public String getLabel() {
         return label;
     }
 
+    /**
+     * Parses a status string or enum constant name into a {@link PaymentStatus}.
+     *
+     * @param text raw payment status text
+     * @return matching {@link PaymentStatus}, defaulting to {@link #UNPAID_DEPOSIT}
+     */
     public static PaymentStatus fromLabel(String text) {
         if (text == null) {
             return UNPAID_DEPOSIT;
