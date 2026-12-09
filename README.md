@@ -19,17 +19,29 @@ The application is built on a Core Java backend using JDBC (`db.properties`) for
 
 ## 2. Application Preview
 
-### Bespoke Client Portal
+### Bespoke Landing Portal & Role Sign-Up
 
 ![Landing Page](docs/landing.png)
 
-### Restricted Concierge Terminal & Escrow Engine
+![Account Creation & Role Gate](docs/account_create.png)
+
+### Restricted Concierge Terminal, Client Portal & Vendor View
 
 ![Concierge Dashboard](docs/dashboard.png)
 
-### Live Database & JUnit 5 Verification
+![Client Sanctuary Portal](docs/client_view.png)
 
-![Database Check](docs/database_check.png)
+![Syndicate Vendor Fulfillment View](docs/vendor_view.png)
+
+### Security Guards, JUnit 5 Tests & Live MariaDB Verification
+
+![Past-Date Booking Guard](docs/client_past_date_guard.png)
+
+![Automated Test Execution](docs/terminal_run_test.png)
+
+![Live Database Check](docs/database_check.png)
+
+![Live Database Verification Detail](docs/database_check2.png)
 
 ---
 
