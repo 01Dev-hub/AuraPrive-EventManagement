@@ -83,9 +83,13 @@ public class AuthServlet extends HttpServlet {
                 String tier = request.getParameter("tier");
                 EventDAO.UserAccount created = eventDAO.registerNewUser(email, password, role, fullName, tier);
                 establishSession(request, response, created);
-            } else if ("password".equalsIgnoreCase(action)) {
+           } else if ("password".equalsIgnoreCase(action) || "resetPassword".equalsIgnoreCase(action)) {
+                String currentPass = request.getParameter("oldPassword");
+                if (currentPass == null || currentPass.isEmpty()) {
+                    currentPass = password;
+                }
                 String newPassword = request.getParameter("newPassword");
-                eventDAO.updateUserPassword(email, password, newPassword);
+                eventDAO.updateUserPassword(email, currentPass, newPassword);
                 String encoded = URLEncoder.encode("Passcode updated and saved permanently.", StandardCharsets.UTF_8.name());
                 response.sendRedirect(request.getContextPath() + "/login.jsp?msg=" + encoded);
             } else {

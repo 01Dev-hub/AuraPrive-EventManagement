@@ -43,6 +43,10 @@ The application is built on a Core Java backend using JDBC (`db.properties`) for
 
 ![Live Database Verification Detail](docs/database_check2.png)
 
+![JaCoCo Coverage Report](docs/jacoco_coverage.png)
+
+> _Note: CLI and standalone HTTP runner classes (`StandaloneWebRunner`, `StandaloneHtmlRenderer`, and `SystemVerification`) are excluded from JaCoCo coverage in `pom.xml` so metrics reflect core domain, DAO, security, and servlet logic._
+
 ---
 
 ## 3. Review 2 Innovation & Extra Effort Highlights

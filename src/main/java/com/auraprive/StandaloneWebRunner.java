@@ -184,7 +184,11 @@ public class StandaloneWebRunner {
                         form.getOrDefault("fullName", "Verified Member"),
                         form.getOrDefault("tier", ""));
                 loginAndRedirect(ex, created);
-            } else if ("password".equalsIgnoreCase(action)) {} else {
+            } else if ("password".equalsIgnoreCase(action) || "resetPassword".equalsIgnoreCase(action)) {
+                String currentPass = form.containsKey("oldPassword") ? form.get("oldPassword") : pass;
+                DAO.updateUserPassword(email, currentPass, form.getOrDefault("newPassword", ""));
+                redirect(ex, "/login.jsp?msg=Passcode+updated+and+saved+permanently.");
+            } else {
                 if (UserDAO.isAccountLocked(email)) {
                     long mins = UserDAO.getRemainingLockoutMinutes(email);
                     String lockMsg = "Account locked, try again in " + mins + (mins == 1 ? " minute." : " minutes.");
