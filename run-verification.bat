@@ -19,7 +19,7 @@ if %errorlevel% neq 0 (
     exit /b %errorlevel%
 )
 
-echo [3/4] Running Automated JUnit 5 Suite (24 Tests)...
+echo [3/4] Running Automated JUnit 5 Suite (30 Tests)...
 java -jar lib/junit-platform-console-standalone-1.10.2.jar execute --class-path "out;out/test;lib/mysql-connector-j-8.3.0.jar;lib/servlet-api.jar" --scan-class-path
 if %errorlevel% neq 0 (
     echo [JUNIT FAILED] One or more JUnit 5 assertions failed.

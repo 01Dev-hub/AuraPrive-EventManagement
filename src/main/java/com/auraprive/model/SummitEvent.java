@@ -45,7 +45,7 @@ public class SummitEvent extends Event {
     @Override
     public double calculateBaseLogisticsFee() {
         double base = BASE_RETAINER_USD + (getVipGuests() * PER_VIP_GUEST_USD);
-        if ("Maximum Discretion".equalsIgnoreCase(getSecurityLevel())) {
+        if (SecurityClearance.MAXIMUM_DISCRETION.getLabel().equalsIgnoreCase(getSecurityLevel())) {
             base += AIRSPACE_LOCKDOWN_SURCHARGE_USD;
         }
         return base;

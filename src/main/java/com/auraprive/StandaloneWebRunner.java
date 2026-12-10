@@ -1,6 +1,7 @@
 package com.auraprive;
 
 import com.auraprive.dao.EventDAO;
+import com.auraprive.dao.UserDAO;
 import com.auraprive.exception.ExclusiveAccessException;
 import com.auraprive.model.*;
 import com.auraprive.service.DiscreetNotificationService;
@@ -183,13 +184,20 @@ public class StandaloneWebRunner {
                         form.getOrDefault("fullName", "Verified Member"),
                         form.getOrDefault("tier", ""));
                 loginAndRedirect(ex, created);
-            } else if ("password".equalsIgnoreCase(action)) {
-                DAO.updateUserPassword(email, pass, form.getOrDefault("newPassword", ""));
-                redirect(ex, "/login.jsp?msg=Passcode+updated+and+saved+permanently.");
-            } else {
+            } else if ("password".equalsIgnoreCase(action)) {} else {
+                if (UserDAO.isAccountLocked(email)) {
+                    long mins = UserDAO.getRemainingLockoutMinutes(email);
+                    String lockMsg = "Account locked, try again in " + mins + (mins == 1 ? " minute." : " minutes.");
+                    redirect(ex, "/login.jsp?error=" + URLEncoder.encode(lockMsg, StandardCharsets.UTF_8.name()));
+                    return;
+                }
                 EventDAO.UserAccount user = DAO.authenticateUser(email, pass);
                 if (user != null) {
                     loginAndRedirect(ex, user);
+                } else if (UserDAO.isAccountLocked(email)) {
+                    long mins = UserDAO.getRemainingLockoutMinutes(email);
+                    String lockMsg = "Account locked, try again in " + mins + (mins == 1 ? " minute." : " minutes.");
+                    redirect(ex, "/login.jsp?error=" + URLEncoder.encode(lockMsg, StandardCharsets.UTF_8.name()));
                 } else {
                     redirect(ex, "/login.jsp?error=Invalid+credentials+or+passcode.");
                 }

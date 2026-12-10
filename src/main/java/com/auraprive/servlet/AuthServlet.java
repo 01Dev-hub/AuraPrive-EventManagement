@@ -1,6 +1,7 @@
 package com.auraprive.servlet;
 
 import com.auraprive.dao.EventDAO;
+import com.auraprive.dao.UserDAO;
 import com.auraprive.exception.ExclusiveAccessException;
 
 import javax.servlet.ServletException;
@@ -16,8 +17,9 @@ import java.nio.charset.StandardCharsets;
 /**
  * Multi-role authentication and account lifecycle controller for Apache Tomcat 9.
  * <p>
- * Handles persistent user login, Client/Vendor self-registration, verified passcode
- * rotation, session fixation protection, and clean session termination via {@code /auth}.
+ * Handles persistent user login with brute-force lockout feedback, Client/Vendor
+ * self-registration, verified passcode rotation, session fixation protection,
+ * and clean session termination via {@code /auth}.
  * </p>
  */
 @WebServlet("/auth")
@@ -76,23 +78,26 @@ public class AuthServlet extends HttpServlet {
 
         try {
             if ("signup".equalsIgnoreCase(action)) {
-                // Persist new Client or Vendor credentials in MariaDB & local store
                 String role = request.getParameter("role");
                 String fullName = request.getParameter("fullName");
                 String tier = request.getParameter("tier");
                 EventDAO.UserAccount created = eventDAO.registerNewUser(email, password, role, fullName, tier);
                 establishSession(request, response, created);
             } else if ("password".equalsIgnoreCase(action)) {
-                // Require existing passcode verification before rotating password
                 String newPassword = request.getParameter("newPassword");
                 eventDAO.updateUserPassword(email, password, newPassword);
                 String encoded = URLEncoder.encode("Passcode updated and saved permanently.", StandardCharsets.UTF_8.name());
                 response.sendRedirect(request.getContextPath() + "/login.jsp?msg=" + encoded);
             } else {
-                // Standard credential authentication
+                if (UserDAO.isAccountLocked(email)) {
+                    redirectLockout(request, response, email);
+                    return;
+                }
                 EventDAO.UserAccount user = eventDAO.authenticateUser(email, password);
                 if (user != null) {
                     establishSession(request, response, user);
+                } else if (UserDAO.isAccountLocked(email)) {
+                    redirectLockout(request, response, email);
                 } else {
                     String encoded = URLEncoder.encode("Invalid credentials or passcode.", StandardCharsets.UTF_8.name());
                     response.sendRedirect(request.getContextPath() + "/login.jsp?error=" + encoded);
@@ -104,10 +109,14 @@ public class AuthServlet extends HttpServlet {
         }
     }
 
-    /**
-     * Invalidates any pre-existing HTTP session to prevent session fixation, then binds
-     * role-isolated attributes to a fresh 30-minute session.
-     */
+    private void redirectLockout(HttpServletRequest request, HttpServletResponse response, String email)
+            throws IOException {
+        long mins = UserDAO.getRemainingLockoutMinutes(email);
+        String msg = "Account locked, try again in " + mins + (mins == 1 ? " minute." : " minutes.");
+        String encoded = URLEncoder.encode(msg, StandardCharsets.UTF_8.name());
+        response.sendRedirect(request.getContextPath() + "/login.jsp?error=" + encoded);
+    }
+
     private void establishSession(HttpServletRequest request, HttpServletResponse response, EventDAO.UserAccount user)
             throws IOException {
         HttpSession oldSession = request.getSession(false);
