@@ -30,6 +30,15 @@ public class EventDAO {
         public final String displayName;
         public final int clientId;
 
+        /**
+         * Creates an immutable user account record.
+         *
+         * @param email        unique login email
+         * @param passwordHash salted SHA-256 password digest
+         * @param role         assigned role ({@code ADMIN}, {@code CLIENT}, or {@code VENDOR})
+         * @param displayName  patron or organization name
+         * @param clientId     linked client ID, or {@code 0} for non-client roles
+         */
         public UserAccount(String email, String passwordHash, String role, String displayName, int clientId) {
             this.email = email.toLowerCase();
             this.passwordHash = passwordHash;
@@ -139,6 +148,13 @@ public class EventDAO {
 
     // --- Delegated Identity & Salted Credential Operations (UserDAO) ---
 
+   /**
+     * Authenticates a user via {@link UserDAO}.
+     *
+     * @param email         account email
+     * @param plainPassword plaintext passcode
+     * @return matching {@link UserAccount}, or {@code null} if invalid or locked
+     */
     public UserAccount authenticateUser(String email, String plainPassword) {
         return userDAO.authenticateUser(email, plainPassword);
     }
@@ -153,17 +169,33 @@ public class EventDAO {
         userDAO.updateUserPassword(email, currentPassword, newPassword);
     }
 
+   /**
+     * Deletes a user account and linked profile rows by email.
+     *
+     * @param email account email to remove
+     */
     public void deleteUserByEmail(String email) {
         userDAO.deleteUserByEmail(email);
     }
 
+   /**
+     * Computes a lowercase hex SHA-256 digest via {@link UserDAO}.
+     *
+     * @param input plaintext input string
+     * @return 64-character SHA-256 hex digest
+     */
     public static String sha256(String input) {
         return UserDAO.sha256(input);
     }
 
     // --- Engagement, Escrow & Logistics CRUD ---
 
-    public List<Event> getAllEvents() {
+   /**
+     * Retrieves all active engagements with resolved client names.
+     *
+     * @return list of all {@link Event} records
+     */
+    public List<Event> getAllEvents()  {
         synchronized (DB_LOCK) {
             List<Event> list = new ArrayList<>();
             String sql = "SELECT e.*, COALESCE(c.full_name, CONCAT('Patron #', e.client_id)) AS client_name " +
@@ -182,6 +214,12 @@ public class EventDAO {
         }
     }
 
+  /**
+     * Retrieves only the engagements commissioned by a specific client.
+     *
+     * @param clientId patron client ID
+     * @return list of {@link Event} records belonging to {@code clientId}
+     */
     public List<Event> getEventsByClientId(int clientId) {
         List<Event> filtered = new ArrayList<>();
         for (Event ev : getAllEvents()) {
@@ -192,6 +230,12 @@ public class EventDAO {
         return filtered;
     }
 
+ /**
+     * Looks up a single engagement by its primary key.
+     *
+     * @param eventId unique event ID
+     * @return matching {@link Event}, or {@code null} if not found
+     */
     public Event getEventById(int eventId) {
         for (Event ev : getAllEvents()) {
             if (ev.getId() == eventId) {
@@ -201,6 +245,14 @@ public class EventDAO {
         return null;
     }
 
+   /**
+     * Returns {@code true} if no other event holds this venue on this date.
+     *
+     * @param venue          sanctuary name
+     * @param date           ISO date ({@code yyyy-MM-dd})
+     * @param excludeEventId event ID to ignore when editing, or {@code 0} for new bookings
+     * @return {@code true} if the venue is available
+     */
     public boolean isVenueAvailable(String venue, String date, int excludeEventId) {
         if (venue == null || date == null) {
             return false;
@@ -219,7 +271,14 @@ public class EventDAO {
         }
         return true;
     }
-
+/**
+     * Validates and atomically registers a new engagement, enforcing single-client
+     * venue-date locking.
+     *
+     * @param event validated {@link Event} instance to persist
+     * @return generated event ID
+     * @throws ExclusiveAccessException if validation fails or the venue is already locked
+     */
     public int registerEvent(Event event) throws ExclusiveAccessException {
         event.validateNewBooking();
         synchronized (DB_LOCK) {
@@ -421,6 +480,11 @@ public class EventDAO {
         }
     }
 
+   /**
+     * Cancels an engagement, removes its record, and releases its venue-date lock.
+     *
+     * @param eventId unique event ID to cancel
+     */
     public void cancelEvent(int eventId) {
         synchronized (DB_LOCK) {
             try (Connection conn = DatabaseConnection.getConnection()) {
@@ -442,6 +506,11 @@ public class EventDAO {
             }
         }
     }
+    /**
+     * Retrieves all registered client accounts for administrative oversight.
+     *
+     * @return list of client records as key-value maps
+     */
     public List<RecordMap> getAllClients() {
         List<RecordMap> list = new ArrayList<>();
         String sql = "SELECT client_id, full_name, membership_tier, encrypted_contact FROM clients ORDER BY client_id ASC";
@@ -461,7 +530,11 @@ public class EventDAO {
             return new ArrayList<>(FALLBACK_CLIENTS.values());
         }
     }
-
+/**
+     * Retrieves all verified syndicate vendors for administrative oversight.
+     *
+     * @return list of vendor records as key-value maps
+     */
     public List<RecordMap> getAllVendors() {
         List<RecordMap> list = new ArrayList<>();
         String sql = "SELECT vendor_id, vendor_name, specialty, clearance_level, contact_email, clearance_verified FROM elite_vendors ORDER BY vendor_id ASC";
@@ -484,7 +557,12 @@ public class EventDAO {
         }
     }
 
-    public List<RecordMap> getAllPayments() {
+    /**
+     * Retrieves all settled escrow payment records and issued Royal Access Pass vouchers.
+     *
+     * @return list of payment ledger rows as key-value maps
+     */
+    public List<RecordMap> getAllPayments(){
         List<RecordMap> list = new ArrayList<>();
         String sql = "SELECT * FROM event_payments ORDER BY payment_id ASC";
         try (Connection conn = DatabaseConnection.getConnection();
@@ -507,7 +585,14 @@ public class EventDAO {
             return new ArrayList<>(FALLBACK_PAYMENTS);
         }
     }
-
+/**
+     * Creates a new client profile record and returns its generated client ID.
+     *
+     * @param fullName patron display name
+     * @param tier     membership tier
+     * @param email    encrypted contact email
+     * @return generated client ID
+     */
     public int registerClientAccount(String fullName, String tier, String email) {
         String sql = "INSERT INTO clients (full_name, membership_tier, encrypted_contact) VALUES (?, ?, ?)";
         try (Connection conn = DatabaseConnection.getConnection();
@@ -534,7 +619,15 @@ public class EventDAO {
         return 3;
     }
 
-    public void registerVendorAccount(String vendorName, String specialty, String clearance, String email) {
+   /**
+     * Creates a new syndicate vendor profile record.
+     *
+     * @param vendorName vendor organization name
+     * @param specialty  service specialty
+     * @param clearance  approved security clearance tier
+     * @param email      vendor contact email
+     */
+    public void registerVendorAccount(String vendorName, String specialty, String clearance, String email){
         String sql = "INSERT INTO elite_vendors (vendor_name, specialty, clearance_level, contact_email, clearance_verified) VALUES (?, ?, ?, ?, TRUE)";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {

@@ -1,4 +1,5 @@
 package com.auraprive.dao;
+import java.util.logging.Logger;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -12,7 +13,7 @@ import java.sql.SQLException;
  * </p>
  */
 public class DatabaseConnection {
-
+private static final Logger LOGGER = Logger.getLogger(DatabaseConnection.class.getName());
     private static DatabaseConnection instance;
     private static Connection connection;
 
@@ -52,7 +53,7 @@ public class DatabaseConnection {
                         DBConfig.getUser(),
                         password
                 );
-                System.out.println("[DatabaseConnection] Connection established successfully.");
+               LOGGER.info("[DatabaseConnection] Connection established successfully.");
             } catch (ClassNotFoundException e) {
                 throw new SQLException("MySQL/MariaDB JDBC Driver not found in classpath.", e);
             }

@@ -2,7 +2,7 @@
 
 Aura Privé is a privacy-first private concierge and event curation platform. The system orchestrates zero-exposure royal galas, heritage palace buyouts, and closed-door diplomatic summits with strict confidentiality, dynamic polymorphic pricing, QR escrow settlement, and role-isolated access control.
 
-The application is built on a Core Java backend using JDBC (`db.properties`) for relational MariaDB persistence, Java Servlets, Filters, REST/JSON Telemetry, and JSPs for web execution, an automated **JUnit 5 (24-test)** verification suite, and a responsive OKLCH glassmorphism UI.
+The application is built on a Core Java backend using JDBC (`db.properties`) for relational MariaDB persistence, Java Servlets, Filters, REST/JSON Telemetry, and JSPs for web execution, an automated **JUnit 5 (30-test)** verification suite, and a responsive OKLCH glassmorphism UI.
 
 ---
 
@@ -88,9 +88,9 @@ The application is built on a Core Java backend using JDBC (`db.properties`) for
 
 ### Automated JUnit 5 Verification (`src/test/java`)
 
-- **24 Isolated JUnit 5 (`@Test`) Assertions** executed via `junit-platform-console-standalone-1.10.2.jar` using dynamic `LocalDate.now()` dates and `@AfterEach` teardown cleanup so test runs leave zero mutated database records:
-  - `DomainAndSecurityTest` (10 tests): Polymorphic fees, airspace surcharges, past-date and capacity boundaries, `VIPRegistry<T>`, enums, XSS escaping, `DBConfig`, salted SHA-256 uniqueness, and full user registration/password rotation lifecycle.
-  - `EventAndEscrowDAOTest` (6 tests): Double-booking prevention, escrow settlement + Royal Pass voucher issuance + ledger verification, blank/short reference rejection, single-vendor exclusivity locking, protocol/note updates, and cascade-safe cancellation.
+- **30 Isolated JUnit 5 (`@Test`) Assertions** executed via `junit-platform-console-standalone-1.10.2.jar` or `mvn test` (with JaCoCo coverage reporting at **75%+** across core backend/servlet classes) using dynamic `LocalDate.now()` dates, live MariaDB verification (`[TEST ENV] DB mode: MySQL 12.3.2-MariaDB`), and `@AfterEach` teardown cleanup:
+  - `DomainAndSecurityTest` (14 tests): Polymorphic fees, airspace surcharges, past-date and capacity boundaries, `VIPRegistry<T>`, enums, XSS escaping, `DBConfig`, salted SHA-256 uniqueness, user registration/password rotation, 5-attempt login lockout, duplicate/short-password rejection, `ADMIN` self-signup block, and async notification dispatch.
+  - `EventAndEscrowDAOTest` (8 tests): Double-booking prevention, escrow settlement + Royal Pass voucher issuance + ledger verification, blank/short reference rejection, single-vendor exclusivity locking, protocol/note updates, cascade-safe cancellation, and multi-threaded `CountDownLatch` concurrency tests for venue-date and vendor locks.
   - `ServletAndFilterTest` (8 tests): `AuthFilter` blocking/allowing sessions, `AuthServlet` invalid login/session-fixation rotation/logout, `EventServlet` client isolation/admin directories/vendor restrictions/create+delete lifecycle, and `TelemetryApiServlet` JSON contract.
 
 ---
@@ -114,6 +114,7 @@ AuraPrive-EventManagement/
 │   ├── database_check2.png                      # Multi-table relational query verification
 │   ├── landing.png                              # Client-facing bespoke landing portal preview
 │   ├── terminal_run_test.png                    # Automated JUnit 5 & verification suite output
+|   ├── jacoco_coverage.png                      # JaCoCo instruction & branch coverage report
 │   └── vendor_view.png                          # Syndicate vendor blind-redaction preview
 │
 ├── lib/
@@ -172,6 +173,7 @@ AuraPrive-EventManagement/
 ├── db.properties.example                        # Safe configuration template for evaluators
 ├── Dockerfile                                   # Container image definition
 ├── docker-compose.yml                           # Multi-container JVM + MariaDB stack
+├── pom.xml                                      # Optional Maven + JaCoCo build & coverage configuration
 ├── render.yaml                                  # Free-tier cloud deployment blueprint
 ├── run-verification.bat                         # Compiles all packages, runs JUnit 5 & launches portal
 └── README.md                                    # Architectural specification & execution guide
@@ -191,19 +193,25 @@ AuraPrive-EventManagement/
 1. Extract or clone the `AuraPrive-EventManagement` folder.
 2. Copy `db.properties.example` to `db.properties` and set your local MariaDB password _(or leave blank for Offline Mode)_.
 3. Run **`.\run-verification.bat`** (or double-click it).
-4. The script compiles **all production sources including `servlet/`**, compiles and executes all **24 JUnit 5 tests**, runs the **5 integration checks in `SystemVerification`**, opens **`http://localhost:8080/login.jsp`**, and exposes **`http://localhost:8080/api/telemetry`**.
+4. The script compiles **all production sources including `servlet/`**, compiles and executes all **30 JUnit 5 tests**, runs the **5 integration checks in `SystemVerification`**, opens **`http://localhost:8080/login.jsp`**, and exposes **`http://localhost:8080/api/telemetry`**.
 
-### Default Evaluator Test Accounts (Default Passcode: `123456`, configurable via `demo.passcode`)
+### Default Evaluator Test Accounts (Demo-Only Passcode: `123456`)
+
+> **Demo-Only Default:** `123456` is provided solely for local evaluation convenience and can be overridden at runtime via the `AURAPRIVE_DEMO_PASSCODE` environment variable or `demo.passcode` in `db.properties`.
 
 - **Admin / Developer Console:** `admin@pro.abc` (Full CRUD & multi-table oversight across Events, Clients, Vendors, and Escrow Ledger)
 - **Client Portal:** `client@pro.abc` (Isolated private bookings, QR Escrow payment settlement, and Royal Access Pass vouchers)
 - **Vendor Portal:** `ven@pro.abc` (Accept, deploy, or decline engagements with redacted client identities)
 
+### Optional Maven & JaCoCo Coverage Run
+
+````powershell
+mvn test
 ### Live MariaDB / MySQL Database Setup
 
 ```powershell
 Get-Content database/schema.sql, database/seed_data.sql | mysql -u root -p
-```
+````
 
 ### Deploying to Apache Tomcat 9
 
@@ -219,10 +227,6 @@ Get-Content database/schema.sql, database/seed_data.sql | mysql -u root -p
 docker-compose up --build
 ```
 
-### Default Evaluator Test Accounts (Demo-Only Passcode: `123456`)
-
-> **Demo-Only Default:** `123456` is provided solely for local evaluation convenience and can be overridden at runtime via the `AURAPRIVE_DEMO_PASSCODE` environment variable or `demo.passcode` in `db.properties`.
-
 ---
 
 ## 7. Scope & Enterprise Roadmap
@@ -234,11 +238,11 @@ docker-compose up --build
 
 ## 8. Review 1 vs. Review 2 Progression
 
-| Feature Area               | Review 1 Baseline                    | Review 2 Upgrade                                                                                                                                 |
-| :------------------------- | :----------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Testing & QA**           | 5-step console check only            | **24 automated JUnit 5 (`@Test`) assertions** across Models, DAOs, Escrow, Servlets & `AuthFilter` with `@AfterEach` cleanup                     |
-| **Security & Auth**        | In-memory users / plain hash         | Dedicated `UserDAO` with per-user **salted SHA-256**, constant-time verification, session-fixation rotation & `AuthFilter`                       |
-| **Payments & Billing**     | Fee calculation only                 | Interactive QR/Wire Escrow modal (offline SVG fallback), `event_payments` ledger & printable Royal Access Pass                                   |
-| **Type Safety**            | Raw status strings                   | 4 compile-time Java `enum`s (`EventType`, `SecurityClearance`, `VendorStatus`, `PaymentStatus`)                                                  |
-| **Architecture & SQL**     | Single SQL file & monolithic classes | Split `UserDAO` + `StandaloneHtmlRenderer`, externalized `db.properties`, and modular `schema.sql`, `seed_data.sql` & `verification_queries.sql` |
-| **Responsive UI & Extras** | Desktop CSS only                     | Mobile `@media` breakpoints, viewport meta tags, `/api/telemetry` JSON endpoint, Offline Vault Trivia & Docker/Render blueprints                 |
+| Feature Area               | Review 1 Baseline                    | Review 2 Upgrade                                                                                                                                                         |
+| :------------------------- | :----------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Testing & QA**           | 5-step console check only            | **30 automated JUnit 5 (`@Test`) assertions** (including multi-threaded concurrency & lockout tests) + optional Maven/ JaCoCo coverage (**75%** core)                    |
+| **Security & Auth**        | In-memory users / plain hash         | Dedicated `UserDAO` with per-user **salted SHA-256**, 5-attempt (2-min) login lockout, `SameSite=Strict` / `AURA_SESSION_ID` cookies, `java.util.logging` & `AuthFilter` |
+| **Payments & Billing**     | Fee calculation only                 | Interactive QR/Wire Escrow modal (offline SVG fallback), `event_payments` ledger & printable Royal Access Pass                                                           |
+| **Type Safety**            | Raw status strings                   | 4 compile-time Java `enum`s (`EventType`, `SecurityClearance`, `VendorStatus`, `PaymentStatus`)                                                                          |
+| **Architecture & SQL**     | Single SQL file & monolithic classes | Split `UserDAO` + `StandaloneHtmlRenderer`, externalized `db.properties`, and modular `schema.sql`, `seed_data.sql` & `verification_queries.sql`                         |
+| **Responsive UI & Extras** | Desktop CSS only                     | Mobile `@media` breakpoints, viewport meta tags, `/api/telemetry` JSON endpoint, Offline Vault Trivia & Docker/Render blueprints                                         |

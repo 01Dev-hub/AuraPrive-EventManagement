@@ -47,7 +47,13 @@ public class StandaloneWebRunner {
     }
 
     private static final Map<String, SessionRecord> SESSIONS = new ConcurrentHashMap<>();
-
+/**
+     * Entry point for standalone execution; reads {@code PORT} from the environment
+     * (defaulting to {@code 8080}) and starts the embedded HTTP server.
+     *
+     * @param args command-line arguments (unused)
+     * @throws IOException if the HTTP server fails to bind to the port
+     */
     public static void main(String[] args) throws IOException {
         int port = 8080;
         String envPort = System.getenv("PORT");
@@ -56,7 +62,14 @@ public class StandaloneWebRunner {
         }
         startServer(port, false);
     }
-
+/**
+     * Starts the embedded HTTP server, registers all web and API routes, and
+     * optionally launches the default browser to the login gate.
+     *
+     * @param port        TCP port to listen on
+     * @param openBrowser {@code true} to open the login page in the desktop browser
+     * @throws IOException if the server socket cannot be created
+     */
     public static void startServer(int port, boolean openBrowser) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
         server.setExecutor(Executors.newFixedThreadPool(8));
@@ -163,7 +176,7 @@ public class StandaloneWebRunner {
         if ("logout".equalsIgnoreCase(action)) {
             String sid = getSessionCookie(ex);
             if (sid != null) SESSIONS.remove(sid);
-            ex.getResponseHeaders().add("Set-Cookie", "AURASID=; Path=/; Max-Age=0");
+ex.getResponseHeaders().add("Set-Cookie", "AURASID=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
             redirect(ex, "/login.jsp?msg=Session+signed+out+cleanly.");
             return;
         }
@@ -216,7 +229,7 @@ public class StandaloneWebRunner {
         if (oldSid != null) SESSIONS.remove(oldSid);
         String sid = UUID.randomUUID().toString();
         SESSIONS.put(sid, new SessionRecord(account));
-        ex.getResponseHeaders().add("Set-Cookie", "AURASID=" + sid + "; Path=/; Max-Age=1800; HttpOnly");
+     ex.getResponseHeaders().add("Set-Cookie", "AURASID=" + sid + "; Path=/; Max-Age=1800; HttpOnly; SameSite=Strict");
         redirect(ex, "/events");
     }
 

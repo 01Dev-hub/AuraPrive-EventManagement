@@ -15,7 +15,13 @@ import java.util.Scanner;
  * One-click Review 2 Rubric Verification Suite, Web Server Launcher, and Interactive CLI Console.
  */
 public class SystemVerification {
-
+/**
+     * Executes the 5-step Review 2 verification suite (JDBC, polymorphism,
+     * generics, async notifications, and multi-table DAO checks) and launches
+     * the standalone web portal with an interactive console menu.
+     *
+     * @param args command-line arguments (unused)
+     */
     public static void main(String[] args) {
         System.out.println("============================================================");
         System.out.println("   AURA PRIVÉ — REVIEW 2 FULL RUBRIC VERIFICATION SUITE");
