@@ -9,6 +9,9 @@ package com.auraprive.model;
  */
 public class GalaEvent extends Event {
 
+    public static final double BASE_RETAINER_USD = 25000.0;
+    public static final double PER_VIP_GUEST_USD = 1500.0;
+
     /** Full constructor with resolved client display name. */
     public GalaEvent(int eventId, int clientId, String clientName, String eventTitle,
                      String venueLocation, String eventDate, String securityLevel, int expectedVipGuests) {
@@ -40,7 +43,7 @@ public class GalaEvent extends Event {
      */
     @Override
     public double calculateBaseLogisticsFee() {
-        return 25000.0 + (1500.0 * vipGuests);
+        return BASE_RETAINER_USD + (getVipGuests() * PER_VIP_GUEST_USD);
     }
 
     @Override

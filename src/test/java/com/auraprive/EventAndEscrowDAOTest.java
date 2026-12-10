@@ -11,19 +11,21 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Isolated JUnit 5 persistence and Escrow audit tests.
- * Creates temporary future-dated bookings and cleans up all records in {@code @AfterEach}
- * so neither MariaDB nor the offline simulator retains test mutations.
+ * Isolated JUnit 5 persistence, Escrow audit, and multi-threaded concurrency tests.
+ * Creates temporary future-dated bookings and cleans up all records in {@code @AfterEach}.
  */
 public class EventAndEscrowDAOTest {
 
     private final EventDAO eventDAO = new EventDAO();
-    private final List<Integer> createdEventIds = new ArrayList<>();
+    private final List<Integer> createdEventIds = Collections.synchronizedList(new ArrayList<>());
 
     private Event createTempEvent(int daysAhead, String venuePrefix) throws Exception {
         String uniqueVenue = venuePrefix + " Sanctuary " + System.nanoTime();
@@ -38,10 +40,12 @@ public class EventAndEscrowDAOTest {
 
     @AfterEach
     void tearDownTempEvents() {
-        for (int id : createdEventIds) {
-            eventDAO.cancelEvent(id);
+        synchronized (createdEventIds) {
+            for (int id : createdEventIds) {
+                eventDAO.cancelEvent(id);
+            }
+            createdEventIds.clear();
         }
-        createdEventIds.clear();
     }
 
     @Test
@@ -122,5 +126,72 @@ public class EventAndEscrowDAOTest {
 
         assertNull(eventDAO.getEventById(id));
         assertTrue(eventDAO.isVenueAvailable(temp.getVenue(), temp.getDate(), 0));
+    }
+
+    @Test
+    void concurrentBookingSameVenueAndDateAllowsOnlyOneWinner() throws Exception {
+        String sharedVenue = "Concurrent Palace " + System.nanoTime();
+        String sharedDate = LocalDate.now().plusDays(90).toString();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch startGate = new CountDownLatch(1);
+        AtomicInteger successes = new AtomicInteger(0);
+        AtomicInteger conflicts = new AtomicInteger(0);
+
+        Callable<Void> task = () -> {
+            startGate.await();
+            GalaEvent ev = new GalaEvent("Race Gala", sharedVenue, sharedDate, "Maximum Discretion", 25);
+            ev.setClientId(1);
+            try {
+                int id = eventDAO.registerEvent(ev);
+                createdEventIds.add(id);
+                successes.incrementAndGet();
+            } catch (ExclusiveAccessException e) {
+                conflicts.incrementAndGet();
+            }
+            return null;
+        };
+
+        Future<Void> f1 = pool.submit(task);
+        Future<Void> f2 = pool.submit(task);
+        startGate.countDown();
+        f1.get(5, TimeUnit.SECONDS);
+        f2.get(5, TimeUnit.SECONDS);
+        pool.shutdownNow();
+
+        assertEquals(1, successes.get(), "Exactly one thread must win the venue date lock.");
+        assertEquals(1, conflicts.get(), "Exactly one thread must be rejected with ExclusiveAccessException.");
+    }
+
+    @Test
+    void concurrentVendorClaimAllowsOnlyOneVendor() throws Exception {
+        Event temp = createTempEvent(95, "ConcurrentVendor");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch startGate = new CountDownLatch(1);
+        AtomicInteger successes = new AtomicInteger(0);
+        AtomicInteger rejections = new AtomicInteger(0);
+
+        String[] vendors = {"alpha.vendor@pro.abc", "beta.vendor@pro.abc"};
+        List<Future<Void>> futures = new ArrayList<>();
+        for (String vendorEmail : vendors) {
+            futures.add(pool.submit(() -> {
+                startGate.await();
+                try {
+                    eventDAO.updateVendorFulfillment(temp.getId(), VendorStatus.ACCEPTED_ASSIGNED.getLabel(), vendorEmail);
+                    successes.incrementAndGet();
+                } catch (ExclusiveAccessException e) {
+                    rejections.incrementAndGet();
+                }
+                return null;
+            }));
+        }
+
+        startGate.countDown();
+        for (Future<Void> f : futures) {
+            f.get(5, TimeUnit.SECONDS);
+        }
+        pool.shutdownNow();
+
+        assertEquals(1, successes.get(), "Exactly one vendor must claim the engagement.");
+        assertEquals(1, rejections.get(), "The second vendor must be rejected by the exclusivity lock.");
     }
 }

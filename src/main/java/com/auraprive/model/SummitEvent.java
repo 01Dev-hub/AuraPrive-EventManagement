@@ -9,6 +9,9 @@ package com.auraprive.model;
  * </p>
  */
 public class SummitEvent extends Event {
+    public static final double BASE_RETAINER_USD = 40000.0;
+    public static final double PER_VIP_GUEST_USD = 2200.0;
+    public static final double AIRSPACE_LOCKDOWN_SURCHARGE_USD = 15000.0;
 
     /** Full constructor with resolved client display name. */
     public SummitEvent(int eventId, int clientId, String clientName, String eventTitle,
@@ -41,9 +44,11 @@ public class SummitEvent extends Event {
      */
     @Override
     public double calculateBaseLogisticsFee() {
-        double airspaceSurcharge = SecurityClearance.MAXIMUM_DISCRETION.getLabel().equalsIgnoreCase(securityLevel)
-                ? 15000.0 : 0.0;
-        return 40000.0 + (2200.0 * vipGuests) + airspaceSurcharge;
+        double base = BASE_RETAINER_USD + (getVipGuests() * PER_VIP_GUEST_USD);
+        if ("Maximum Discretion".equalsIgnoreCase(getSecurityLevel())) {
+            base += AIRSPACE_LOCKDOWN_SURCHARGE_USD;
+        }
+        return base;
     }
 
     @Override

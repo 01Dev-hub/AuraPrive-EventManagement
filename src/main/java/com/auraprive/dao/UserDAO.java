@@ -20,24 +20,27 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Dedicated User Authentication & Credential Persistence DAO for Aura Privé.
  * <p>
- * Separates identity management and salted SHA-256 cryptography from {@link EventDAO},
- * supporting live MariaDB persistence with automatic disk-backed offline failover
- * ({@code data/users_store.properties}).
+ * Separates identity management, salted SHA-256 cryptography, and brute-force
+ * login lockout protection from {@link EventDAO}.
  * </p>
  */
 public class UserDAO {
+
+    public static final int MAX_FAILED_ATTEMPTS = 5;
+    public static final long LOCKOUT_DURATION_MS = 15L * 60L * 1000L;
 
     private static final Object USER_LOCK = new Object();
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final String OFFLINE_USER_STORE = "data/users_store.properties";
     private static final Map<String, EventDAO.UserAccount> FALLBACK_USERS = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> FAILED_ATTEMPTS = new ConcurrentHashMap<>();
+    private static final Map<String, Long> LOCKOUT_UNTIL = new ConcurrentHashMap<>();
 
     static {
         seedDefaultUsers();
         loadOfflineUsersFromDisk();
     }
 
-    /** Seeds default evaluator accounts using per-user salted SHA-256 hashes. */
     private static void seedDefaultUsers() {
         if (!FALLBACK_USERS.isEmpty()) {
             return;
@@ -51,7 +54,6 @@ public class UserDAO {
                 new EventDAO.UserAccount("ven@pro.abc", hashPasswordSalted(demoPass), "VENDOR", "Garuda Tactical", 0));
     }
 
-    /** Loads previously registered offline users so accounts persist across JVM restarts. */
     private static void loadOfflineUsersFromDisk() {
         File file = new File(OFFLINE_USER_STORE);
         if (!file.exists()) {
@@ -72,11 +74,9 @@ public class UserDAO {
                 }
             }
         } catch (Exception ignored) {
-            // Continue with seeded defaults if local file is unreadable
         }
     }
 
-    /** Flushes offline user accounts and salted hashes to disk. */
     private static synchronized void saveOfflineUsersToDisk() {
         try {
             File file = new File(OFFLINE_USER_STORE);
@@ -94,12 +94,35 @@ public class UserDAO {
         }
     }
 
-    /**
-     * Generates a cryptographically random 16-byte salt and returns {@code saltHex:sha256Hex}.
-     *
-     * @param plainPassword plaintext passcode
-     * @return salted hash string ({@code 97} characters)
-     */
+    /** Returns {@code true} if the account is currently locked due to repeated failed logins. */
+    public static boolean isAccountLocked(String email) {
+        if (email == null) return false;
+        String cleanEmail = email.trim().toLowerCase();
+        Long until = LOCKOUT_UNTIL.get(cleanEmail);
+        if (until == null) return false;
+        if (System.currentTimeMillis() >= until) {
+            LOCKOUT_UNTIL.remove(cleanEmail);
+            FAILED_ATTEMPTS.remove(cleanEmail);
+            return false;
+        }
+        return true;
+    }
+
+    /** Resets failed login attempt counters and clears any active lockout for {@code email}. */
+    public static void resetLoginAttempts(String email) {
+        if (email == null) return;
+        String cleanEmail = email.trim().toLowerCase();
+        FAILED_ATTEMPTS.remove(cleanEmail);
+        LOCKOUT_UNTIL.remove(cleanEmail);
+    }
+
+    private static void recordFailedAttempt(String cleanEmail) {
+        int attempts = FAILED_ATTEMPTS.merge(cleanEmail, 1, Integer::sum);
+        if (attempts >= MAX_FAILED_ATTEMPTS) {
+            LOCKOUT_UNTIL.put(cleanEmail, System.currentTimeMillis() + LOCKOUT_DURATION_MS);
+        }
+    }
+
     public static String hashPasswordSalted(String plainPassword) {
         byte[] saltBytes = new byte[16];
         SECURE_RANDOM.nextBytes(saltBytes);
@@ -108,14 +131,6 @@ public class UserDAO {
         return saltHex + ":" + digestHex;
     }
 
-    /**
-     * Verifies a plaintext passcode against either a salted ({@code salt:hash}) digest
-     * or a legacy 64-char SHA-256 seed hash using constant-time byte comparison.
-     *
-     * @param plainPassword plaintext input
-     * @param storedHash    persisted hash string
-     * @return {@code true} if credentials match
-     */
     public static boolean verifyPassword(String plainPassword, String storedHash) {
         if (plainPassword == null || storedHash == null || storedHash.isEmpty()) {
             return false;
@@ -139,7 +154,6 @@ public class UserDAO {
         );
     }
 
-    /** Computes a lowercase hex-encoded SHA-256 digest. */
     public static String sha256(String input) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
@@ -157,12 +171,15 @@ public class UserDAO {
         return hex.toString();
     }
 
-    /** Authenticates credentials against MariaDB first, falling back to offline store. */
     public EventDAO.UserAccount authenticateUser(String email, String plainPassword) {
         if (email == null || plainPassword == null) {
             return null;
         }
         String cleanEmail = email.trim().toLowerCase();
+        if (isAccountLocked(cleanEmail)) {
+            return null;
+        }
+
         String sql = "SELECT email, password_hash, role, display_name, client_id FROM users WHERE email = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -171,6 +188,7 @@ public class UserDAO {
                 if (rs.next()) {
                     String dbHash = rs.getString("password_hash");
                     if (verifyPassword(plainPassword, dbHash)) {
+                        resetLoginAttempts(cleanEmail);
                         return new EventDAO.UserAccount(
                                 rs.getString("email"),
                                 dbHash,
@@ -179,6 +197,7 @@ public class UserDAO {
                                 rs.getInt("client_id")
                         );
                     }
+                    recordFailedAttempt(cleanEmail);
                     return null;
                 }
             }
@@ -188,12 +207,13 @@ public class UserDAO {
 
         EventDAO.UserAccount cached = FALLBACK_USERS.get(cleanEmail);
         if (cached != null && verifyPassword(plainPassword, cached.passwordHash)) {
+            resetLoginAttempts(cleanEmail);
             return cached;
         }
+        recordFailedAttempt(cleanEmail);
         return null;
     }
 
-    /** Registers a new Client or Vendor with a fresh per-user salted SHA-256 hash. */
     public EventDAO.UserAccount registerNewUser(EventDAO eventDAO, String email, String plainPassword,
                                                 String role, String fullName, String tier)
             throws ExclusiveAccessException {
@@ -261,7 +281,6 @@ public class UserDAO {
         }
     }
 
-    /** Rotates a user's passcode with a brand-new random salt after verifying current credentials. */
     public void updateUserPassword(String email, String currentPassword, String newPassword)
             throws ExclusiveAccessException {
         if (newPassword == null || newPassword.length() < 6) {
@@ -287,7 +306,6 @@ public class UserDAO {
         }
     }
 
-    /** Removes a temporary user account (used by automated test teardown to avoid state pollution). */
     public void deleteUserByEmail(String email) {
         if (email == null) {
             return;
@@ -310,6 +328,7 @@ public class UserDAO {
             } catch (SQLException ignored) {
             }
             FALLBACK_USERS.remove(cleanEmail);
+            resetLoginAttempts(cleanEmail);
             saveOfflineUsersToDisk();
         }
     }

@@ -5,6 +5,7 @@ import com.auraprive.dao.EventDAO;
 import com.auraprive.dao.UserDAO;
 import com.auraprive.exception.ExclusiveAccessException;
 import com.auraprive.model.*;
+import com.auraprive.service.DiscreetNotificationService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -16,7 +17,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * JUnit 5 suite verifying domain OOP polymorphism, validation boundaries,
- * generics, enums, XSS output sanitization, configuration loading, and salted SHA-256 auth.
+ * generics, enums, XSS output sanitization, configuration loading,
+ * salted SHA-256 auth, login lockout, and async notification dispatch.
  */
 public class DomainAndSecurityTest {
 
@@ -140,5 +142,59 @@ public class DomainAndSecurityTest {
         eventDAO.updateUserPassword(email, "Initial#99", "Rotated#88");
         assertNull(eventDAO.authenticateUser(email, "Initial#99"));
         assertNotNull(eventDAO.authenticateUser(email, "Rotated#88"));
+    }
+
+    @Test
+    void locksAccountAfterFiveFailedLoginAttempts() throws Exception {
+        String email = "junit.lockout." + System.nanoTime() + "@vault.test";
+        createdTestUsers.add(email);
+        eventDAO.registerNewUser(email, "Correct#99", "CLIENT", "Lockout Test", "Royal Tier");
+
+        for (int i = 0; i < UserDAO.MAX_FAILED_ATTEMPTS; i++) {
+            assertNull(eventDAO.authenticateUser(email, "WrongPass#" + i));
+        }
+        assertTrue(UserDAO.isAccountLocked(email), "Account must lock after 5 consecutive failed logins.");
+        assertNull(eventDAO.authenticateUser(email, "Correct#99"), "Even valid credentials must be blocked while locked.");
+
+        UserDAO.resetLoginAttempts(email);
+        assertFalse(UserDAO.isAccountLocked(email));
+        assertNotNull(eventDAO.authenticateUser(email, "Correct#99"));
+    }
+
+    @Test
+    void registerNewUserRejectsDuplicateEmailAndShortPassword() throws Exception {
+        String email = "junit.dup." + System.nanoTime() + "@vault.test";
+        createdTestUsers.add(email);
+        eventDAO.registerNewUser(email, "Valid#123", "CLIENT", "First User", "Royal Tier");
+
+        assertThrows(ExclusiveAccessException.class,
+                () -> eventDAO.registerNewUser(email, "Valid#456", "CLIENT", "Duplicate User", "Royal Tier"));
+        assertThrows(ExclusiveAccessException.class,
+                () -> eventDAO.registerNewUser("short@vault.test", "123", "CLIENT", "Short Pass", "Royal Tier"));
+        assertThrows(ExclusiveAccessException.class,
+                () -> eventDAO.registerNewUser("invalid-email", "Valid#123", "CLIENT", "Bad Email", "Royal Tier"));
+    }
+
+    @Test
+    void selfSignupCannotEscalateRoleToAdmin() throws Exception {
+        String email = "junit.adminblock." + System.nanoTime() + "@vault.test";
+        createdTestUsers.add(email);
+
+        EventDAO.UserAccount account = eventDAO.registerNewUser(
+                email, "Secure#99", "ADMIN", "Escalation Attempt", "Executive");
+        assertEquals("CLIENT", account.role, "Self-registration must never grant ADMIN privileges.");
+    }
+
+    @Test
+    void discreetNotificationServiceDispatchesAsynchronously() throws Exception {
+        DiscreetNotificationService service = new DiscreetNotificationService();
+        int before = service.getTotalDispatches();
+        service.dispatchEncryptedNotification("JUnit Async Gala", "audit@auraprive.in");
+
+        long deadline = System.currentTimeMillis() + 1500;
+        while (service.getTotalDispatches() <= before && System.currentTimeMillis() < deadline) {
+            Thread.sleep(25);
+        }
+        assertTrue(service.getTotalDispatches() > before, "Async thread pool must increment dispatch counter.");
     }
 }
