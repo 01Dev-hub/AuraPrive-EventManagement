@@ -1,5 +1,10 @@
 package com.auraprive;
 
+import com.auraprive.dao.DatabaseConnection;
+import org.junit.jupiter.api.BeforeAll;
+import java.sql.Connection;
+import java.sql.SQLException;
+
 import com.auraprive.dao.EventDAO;
 import com.auraprive.exception.ExclusiveAccessException;
 import com.auraprive.model.Event;
@@ -18,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+
 /**
  * Isolated JUnit 5 persistence, Escrow audit, and multi-threaded concurrency tests.
  * Creates temporary future-dated bookings and cleans up all records in {@code @AfterEach}.
@@ -26,6 +32,17 @@ public class EventAndEscrowDAOTest {
 
     private final EventDAO eventDAO = new EventDAO();
     private final List<Integer> createdEventIds = Collections.synchronizedList(new ArrayList<>());
+
+@BeforeAll
+    static void reportActiveDatabaseBackend() {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            String product = conn.getMetaData().getDatabaseProductName();
+            String version = conn.getMetaData().getDatabaseProductVersion();
+            System.out.println("[TEST ENV] DB mode: " + product + " " + version + " (LIVE JDBC)");
+        } catch (SQLException e) {
+            System.out.println("[TEST ENV] DB mode: In-Memory Fallback (MariaDB unreachable)");
+        }
+    }
 
     private Event createTempEvent(int daysAhead, String venuePrefix) throws Exception {
         String uniqueVenue = venuePrefix + " Sanctuary " + System.nanoTime();
@@ -47,6 +64,8 @@ public class EventAndEscrowDAOTest {
             createdEventIds.clear();
         }
     }
+
+    
 
     @Test
     void preventsDoubleBookingSameVenueAndDate() throws Exception {

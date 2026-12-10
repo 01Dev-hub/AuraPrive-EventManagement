@@ -215,6 +215,10 @@ Get-Content database/schema.sql, database/seed_data.sql | mysql -u root -p
 docker-compose up --build
 ```
 
+### Default Evaluator Test Accounts (Demo-Only Passcode: `123456`)
+
+> **Demo-Only Default:** `123456` is provided solely for local evaluation convenience and can be overridden at runtime via the `AURAPRIVE_DEMO_PASSCODE` environment variable or `demo.passcode` in `db.properties`.
+
 ---
 
 ## 7. Scope & Enterprise Roadmap
