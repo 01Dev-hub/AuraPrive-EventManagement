@@ -13,8 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Thread-safe Data Access Object (DAO) managing engagements, clients, vendors,
  * Sovereign Escrow payments, and encrypted concierge dispatches for Aura Privé.
  * <p>
- * Identity persistence and salted SHA-256 credential hashing are delegated to {@link UserDAO}.
- * </p>
+* Identity persistence and {@code PBKDF2WithHmacSHA256} credential hashing are delegated to {@link UserDAO}. * </p>
  */
 public class EventDAO {
 
@@ -34,7 +33,7 @@ public class EventDAO {
          * Creates an immutable user account record.
          *
          * @param email        unique login email
-         * @param passwordHash salted SHA-256 password digest
+        * @param passwordHash PBKDF2WithHmacSHA256 password digest
          * @param role         assigned role ({@code ADMIN}, {@code CLIENT}, or {@code VENDOR})
          * @param displayName  patron or organization name
          * @param clientId     linked client ID, or {@code 0} for non-client roles
@@ -146,8 +145,7 @@ public class EventDAO {
         FALLBACK_PAYMENTS.add(p1);
     }
 
-    // --- Delegated Identity & Salted Credential Operations (UserDAO) ---
-
+// --- Delegated Identity & PBKDF2 Credential Operations (UserDAO) ---
    /**
      * Authenticates a user via {@link UserDAO}.
      *

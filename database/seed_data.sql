@@ -4,12 +4,11 @@
 -- ============================================================================
 
 USE auraprive_db;
-
--- Default evaluator logins across ADMIN, CLIENT, and VENDOR roles
+-- Default evaluator logins across ADMIN, CLIENT, and VENDOR roles (PBKDF2WithHmacSHA256, 120,000 iterations)
 INSERT INTO users (email, password_hash, role, display_name, client_id) VALUES
-('admin@pro.abc', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'ADMIN', 'Executive Admin', 0),
-('client@pro.abc', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'CLIENT', 'Rajeshwar Singhania', 3),
-('ven@pro.abc', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'VENDOR', 'Garuda Tactical', 0);
+('admin@pro.abc', 'pbkdf2_sha256$120000$eea7d6aa612b38e818563e5dd00315b5$e626788c7aaee64479df3d228393727938acba05becda44e8d2f31e2183954f5', 'ADMIN', 'Executive Admin', 0),
+('client@pro.abc', 'pbkdf2_sha256$120000$7bf1f47321d5db5d83d5e73b2f71d7a8$db74bd7c47d706c128ce62cf1786179dab3e1b1dabf79bc627516f74e2378ed8', 'CLIENT', 'Rajeshwar Singhania', 3),
+('ven@pro.abc', 'pbkdf2_sha256$120000$05be0968512f1b71c20e4b58f00e28a7$8859b9b55b6541f4d4a133847c3a86eddd4ba684df6ef956a13a30a733c940d4', 'VENDOR', 'Garuda Tactical', 0);
 
 -- Sample Indian royal heritage patrons
 INSERT INTO clients (client_id, full_name, membership_tier, encrypted_contact) VALUES

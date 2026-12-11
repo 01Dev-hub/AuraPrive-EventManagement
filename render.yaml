@@ -1,9 +1,11 @@
 services:
   - type: web
     name: aura-prive-concierge
-    env: docker
+    runtime: docker
     plan: free
     healthCheckPath: /login.jsp
     envVars:
       - key: PORT
-        value: 8080
+        value: "8080"
+      - key: AURAPRIVE_DEMO_PASSCODE
+        sync: false

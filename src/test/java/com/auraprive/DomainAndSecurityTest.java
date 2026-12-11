@@ -18,8 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * JUnit 5 suite verifying domain OOP polymorphism, validation boundaries,
  * generics, enums, XSS output sanitization, configuration loading,
- * salted SHA-256 auth, login lockout, and async notification dispatch.
- */
+* PBKDF2WithHmacSHA256 auth, login lockout, and async notification dispatch. */
 public class DomainAndSecurityTest {
 
     private final EventDAO eventDAO = new EventDAO();
@@ -114,12 +113,14 @@ public class DomainAndSecurityTest {
         assertFalse(DBConfig.getDemoPasscode().isEmpty());
     }
 
-    @Test
-    void saltedSha256GeneratesUniqueSaltsAndVerifiesCorrectly() {
-        String hash1 = UserDAO.hashPasswordSalted("Sovereign#2026");
-        String hash2 = UserDAO.hashPasswordSalted("Sovereign#2026");
+   @Test
+    void pbkdf2GeneratesUniqueSaltsAndVerifiesCorrectly() {
+        String hash1 = UserDAO.hashPassword("Sovereign#2026");
+        String hash2 = UserDAO.hashPassword("Sovereign#2026");
 
-        assertTrue(hash1.contains(":"));
+        assertTrue(hash1.startsWith(UserDAO.PBKDF2_PREFIX + "$" + UserDAO.PBKDF2_ITERATIONS + "$"),
+                "Passwords must be derived with PBKDF2WithHmacSHA256.");
+        assertFalse(UserDAO.needsRehash(hash1));
         assertNotEquals(hash1, hash2, "Random salts must produce unique hashes for identical passwords.");
         assertTrue(UserDAO.verifyPassword("Sovereign#2026", hash1));
         assertTrue(UserDAO.verifyPassword("Sovereign#2026", hash2));
@@ -134,7 +135,8 @@ public class DomainAndSecurityTest {
         EventDAO.UserAccount created = eventDAO.registerNewUser(
                 email, "Initial#99", "CLIENT", "JUnit Patron", "Sovereign Founders Circle");
         assertNotNull(created);
-        assertTrue(created.passwordHash.contains(":"), "New accounts must use salted SHA-256.");
+        assertTrue(created.passwordHash.startsWith(UserDAO.PBKDF2_PREFIX + "$"),
+                "New accounts must use PBKDF2WithHmacSHA256.");
 
         assertNotNull(eventDAO.authenticateUser(email, "Initial#99"));
         assertNull(eventDAO.authenticateUser(email, "Wrong#00"));
